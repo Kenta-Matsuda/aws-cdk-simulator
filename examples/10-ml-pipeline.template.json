@@ -1,0 +1,188 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "ML Pipeline - SageMaker + S3 + Lambda + Step Functions + API Gateway パターン (AWS Blog参考)",
+  "Resources": {
+    "TrainingDataBucket": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+        "BucketName": "ml-training-data",
+        "PublicAccessBlockConfiguration": { "BlockPublicAcls": true, "BlockPublicPolicy": true, "IgnorePublicAcls": true, "RestrictPublicBuckets": true },
+        "BucketEncryption": { "ServerSideEncryptionConfiguration": [{ "ServerSideEncryptionByDefault": { "SSEAlgorithm": "aws:kms", "KMSMasterKeyID": { "Ref": "MLKey" } } }] },
+        "VersioningConfiguration": { "Status": "Enabled" }
+      }
+    },
+    "ModelArtifactsBucket": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+        "BucketName": "ml-model-artifacts",
+        "PublicAccessBlockConfiguration": { "BlockPublicAcls": true, "BlockPublicPolicy": true, "IgnorePublicAcls": true, "RestrictPublicBuckets": true },
+        "BucketEncryption": { "ServerSideEncryptionConfiguration": [{ "ServerSideEncryptionByDefault": { "SSEAlgorithm": "aws:kms", "KMSMasterKeyID": { "Ref": "MLKey" } } }] }
+      }
+    },
+    "MLKey": {
+      "Type": "AWS::KMS::Key",
+      "Properties": {
+        "Description": "ML Pipeline encryption key",
+        "EnableKeyRotation": true,
+        "KeyPolicy": { "Version": "2012-10-17", "Statement": [{ "Effect": "Allow", "Principal": { "AWS": { "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:root" } }, "Action": "kms:*", "Resource": "*" }] }
+      }
+    },
+    "SageMakerRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": { "Version": "2012-10-17", "Statement": [{ "Effect": "Allow", "Principal": { "Service": "sagemaker.amazonaws.com" }, "Action": "sts:AssumeRole" }] },
+        "ManagedPolicyArns": ["arn:aws:iam::aws:policy/AmazonSageMakerFullAccess"],
+        "Policies": [{
+          "PolicyName": "S3Access",
+          "PolicyDocument": { "Version": "2012-10-17", "Statement": [{ "Effect": "Allow", "Action": ["s3:GetObject","s3:PutObject","s3:ListBucket"], "Resource": [{ "Fn::GetAtt": ["TrainingDataBucket", "Arn"] }, { "Fn::Sub": "${TrainingDataBucket.Arn}/*" }, { "Fn::GetAtt": ["ModelArtifactsBucket", "Arn"] }, { "Fn::Sub": "${ModelArtifactsBucket.Arn}/*" }] }] }
+        }]
+      }
+    },
+    "NotebookInstance": {
+      "Type": "AWS::SageMaker::NotebookInstance",
+      "Properties": {
+        "InstanceType": "ml.t3.medium",
+        "RoleArn": { "Fn::GetAtt": ["SageMakerRole", "Arn"] },
+        "DirectInternetAccess": "Enabled",
+        "VolumeSizeInGB": 50,
+        "RootAccess": "Disabled",
+        "KmsKeyId": { "Ref": "MLKey" }
+      }
+    },
+    "ModelEndpointConfig": {
+      "Type": "AWS::SageMaker::EndpointConfig",
+      "Properties": {
+        "ProductionVariants": [{
+          "VariantName": "primary",
+          "ModelName": "ml-model",
+          "InstanceType": "ml.m5.large",
+          "InitialInstanceCount": 2,
+          "InitialVariantWeight": 1
+        }],
+        "KmsKeyId": { "Ref": "MLKey" }
+      }
+    },
+    "ModelEndpoint": {
+      "Type": "AWS::SageMaker::Endpoint",
+      "Properties": { "EndpointConfigName": { "Fn::GetAtt": ["ModelEndpointConfig", "EndpointConfigName"] } }
+    },
+    "LambdaRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": { "Version": "2012-10-17", "Statement": [{ "Effect": "Allow", "Principal": { "Service": "lambda.amazonaws.com" }, "Action": "sts:AssumeRole" }] },
+        "ManagedPolicyArns": ["arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"],
+        "Policies": [{
+          "PolicyName": "SageMakerInvoke",
+          "PolicyDocument": { "Version": "2012-10-17", "Statement": [{ "Effect": "Allow", "Action": "sagemaker:InvokeEndpoint", "Resource": { "Ref": "ModelEndpoint" } }] }
+        }]
+      }
+    },
+    "InferenceFunction": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "FunctionName": "ml-inference",
+        "Runtime": "python3.12",
+        "Handler": "index.handler",
+        "MemorySize": 512,
+        "Timeout": 30,
+        "Role": { "Fn::GetAtt": ["LambdaRole", "Arn"] },
+        "Environment": { "Variables": { "ENDPOINT_NAME": { "Fn::GetAtt": ["ModelEndpoint", "EndpointName"] } } },
+        "Code": { "ZipFile": "import json\ndef handler(event, context):\n    return {'statusCode': 200, 'body': json.dumps({'prediction': 0.95})}" }
+      }
+    },
+    "PreprocessFunction": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "FunctionName": "ml-preprocess",
+        "Runtime": "python3.12",
+        "Handler": "index.handler",
+        "MemorySize": 1024,
+        "Timeout": 300,
+        "Role": { "Fn::GetAtt": ["LambdaRole", "Arn"] },
+        "Code": { "ZipFile": "def handler(event, context): pass" }
+      }
+    },
+    "EvaluateFunction": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "FunctionName": "ml-evaluate",
+        "Runtime": "python3.12",
+        "Handler": "index.handler",
+        "MemorySize": 512,
+        "Timeout": 120,
+        "Role": { "Fn::GetAtt": ["LambdaRole", "Arn"] },
+        "Code": { "ZipFile": "def handler(event, context): return {'accuracy': 0.96}" }
+      }
+    },
+    "StepFunctionsRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": { "Version": "2012-10-17", "Statement": [{ "Effect": "Allow", "Principal": { "Service": "states.amazonaws.com" }, "Action": "sts:AssumeRole" }] },
+        "Policies": [{
+          "PolicyName": "Orchestrate",
+          "PolicyDocument": { "Version": "2012-10-17", "Statement": [
+            { "Effect": "Allow", "Action": "lambda:InvokeFunction", "Resource": "*" },
+            { "Effect": "Allow", "Action": ["sagemaker:CreateTrainingJob","sagemaker:DescribeTrainingJob","sagemaker:CreateModel","sagemaker:UpdateEndpoint"], "Resource": "*" }
+          ]}
+        }]
+      }
+    },
+    "TrainingPipeline": {
+      "Type": "AWS::StepFunctions::StateMachine",
+      "Properties": {
+        "StateMachineName": "ml-training-pipeline",
+        "RoleArn": { "Fn::GetAtt": ["StepFunctionsRole", "Arn"] },
+        "DefinitionString": "{\"StartAt\":\"Preprocess\",\"States\":{\"Preprocess\":{\"Type\":\"Task\",\"Resource\":\"arn:aws:lambda:::function:ml-preprocess\",\"Next\":\"Train\"},\"Train\":{\"Type\":\"Task\",\"Resource\":\"arn:aws:states:::sagemaker:createTrainingJob.sync\",\"Parameters\":{\"TrainingJobName.$\":\"$.jobName\"},\"Next\":\"Evaluate\"},\"Evaluate\":{\"Type\":\"Task\",\"Resource\":\"arn:aws:lambda:::function:ml-evaluate\",\"Next\":\"DeployChoice\"},\"DeployChoice\":{\"Type\":\"Choice\",\"Choices\":[{\"Variable\":\"$.accuracy\",\"NumericGreaterThanEquals\":0.9,\"Next\":\"Deploy\"}],\"Default\":\"TrainingFailed\"},\"Deploy\":{\"Type\":\"Task\",\"Resource\":\"arn:aws:states:::sagemaker:updateEndpoint\",\"End\":true},\"TrainingFailed\":{\"Type\":\"Fail\"}}}"
+      }
+    },
+    "InferenceApi": {
+      "Type": "AWS::ApiGateway::RestApi",
+      "Properties": { "Name": "MLInferenceAPI", "Description": "API for ML model inference" }
+    },
+    "PredictResource": {
+      "Type": "AWS::ApiGateway::Resource",
+      "Properties": { "RestApiId": { "Ref": "InferenceApi" }, "ParentId": { "Fn::GetAtt": ["InferenceApi", "RootResourceId"] }, "PathPart": "predict" }
+    },
+    "PredictMethod": {
+      "Type": "AWS::ApiGateway::Method",
+      "Properties": {
+        "RestApiId": { "Ref": "InferenceApi" },
+        "ResourceId": { "Ref": "PredictResource" },
+        "HttpMethod": "POST",
+        "AuthorizationType": "NONE",
+        "Integration": { "Type": "AWS_PROXY", "IntegrationHttpMethod": "POST", "Uri": { "Fn::Sub": "arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${InferenceFunction.Arn}/invocations" } }
+      }
+    },
+    "ApiDeployment": {
+      "Type": "AWS::ApiGateway::Deployment",
+      "DependsOn": ["PredictMethod"],
+      "Properties": { "RestApiId": { "Ref": "InferenceApi" } }
+    },
+    "ApiStage": {
+      "Type": "AWS::ApiGateway::Stage",
+      "Properties": { "RestApiId": { "Ref": "InferenceApi" }, "DeploymentId": { "Ref": "ApiDeployment" }, "StageName": "prod" }
+    },
+    "InferencePermission": {
+      "Type": "AWS::Lambda::Permission",
+      "Properties": {
+        "FunctionName": { "Ref": "InferenceFunction" },
+        "Action": "lambda:InvokeFunction",
+        "Principal": "apigateway.amazonaws.com",
+        "SourceArn": { "Fn::Sub": "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${InferenceApi}/*" }
+      }
+    },
+    "MetricsTable": {
+      "Type": "AWS::DynamoDB::Table",
+      "Properties": {
+        "TableName": "MLMetrics",
+        "BillingMode": "PAY_PER_REQUEST",
+        "AttributeDefinitions": [{ "AttributeName": "modelVersion", "AttributeType": "S" }, { "AttributeName": "timestamp", "AttributeType": "S" }],
+        "KeySchema": [{ "AttributeName": "modelVersion", "KeyType": "HASH" }, { "AttributeName": "timestamp", "KeyType": "RANGE" }]
+      }
+    },
+    "AlertTopic": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": { "TopicName": "ml-pipeline-alerts" }
+    }
+  }
+}

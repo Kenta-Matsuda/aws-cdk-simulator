@@ -1,0 +1,156 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Data Lake Architecture - S3 + Glue + Athena + Lake Formation パターン (AWS Blog参考)",
+  "Resources": {
+    "RawDataBucket": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+        "BucketName": "datalake-raw-zone",
+        "PublicAccessBlockConfiguration": { "BlockPublicAcls": true, "BlockPublicPolicy": true, "IgnorePublicAcls": true, "RestrictPublicBuckets": true },
+        "BucketEncryption": { "ServerSideEncryptionConfiguration": [{ "ServerSideEncryptionByDefault": { "SSEAlgorithm": "aws:kms", "KMSMasterKeyID": { "Ref": "DataLakeKey" } } }] },
+        "VersioningConfiguration": { "Status": "Enabled" },
+        "LifecycleConfiguration": { "Rules": [{ "Id": "ArchiveOld", "Status": "Enabled", "Transitions": [{ "Days": 90, "StorageClass": "GLACIER" }] }] }
+      }
+    },
+    "ProcessedDataBucket": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+        "BucketName": "datalake-processed-zone",
+        "PublicAccessBlockConfiguration": { "BlockPublicAcls": true, "BlockPublicPolicy": true, "IgnorePublicAcls": true, "RestrictPublicBuckets": true },
+        "BucketEncryption": { "ServerSideEncryptionConfiguration": [{ "ServerSideEncryptionByDefault": { "SSEAlgorithm": "aws:kms", "KMSMasterKeyID": { "Ref": "DataLakeKey" } } }] }
+      }
+    },
+    "CuratedDataBucket": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+        "BucketName": "datalake-curated-zone",
+        "PublicAccessBlockConfiguration": { "BlockPublicAcls": true, "BlockPublicPolicy": true, "IgnorePublicAcls": true, "RestrictPublicBuckets": true },
+        "BucketEncryption": { "ServerSideEncryptionConfiguration": [{ "ServerSideEncryptionByDefault": { "SSEAlgorithm": "aws:kms", "KMSMasterKeyID": { "Ref": "DataLakeKey" } } }] }
+      }
+    },
+    "AthenaResultsBucket": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+        "BucketName": "datalake-athena-results",
+        "PublicAccessBlockConfiguration": { "BlockPublicAcls": true, "BlockPublicPolicy": true, "IgnorePublicAcls": true, "RestrictPublicBuckets": true },
+        "LifecycleConfiguration": { "Rules": [{ "Id": "CleanResults", "Status": "Enabled", "ExpirationInDays": 30 }] }
+      }
+    },
+    "DataLakeKey": {
+      "Type": "AWS::KMS::Key",
+      "Properties": {
+        "Description": "Data Lake encryption key",
+        "EnableKeyRotation": true,
+        "KeyPolicy": {
+          "Version": "2012-10-17",
+          "Statement": [{ "Effect": "Allow", "Principal": { "AWS": { "Fn::Sub": "arn:aws:iam::${AWS::AccountId}:root" } }, "Action": "kms:*", "Resource": "*" }]
+        }
+      }
+    },
+    "GlueDatabase": {
+      "Type": "AWS::Glue::Database",
+      "Properties": {
+        "CatalogId": { "Ref": "AWS::AccountId" },
+        "DatabaseInput": { "Name": "datalake_db", "Description": "Data Lake Glue Database" }
+      }
+    },
+    "GlueRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": { "Version": "2012-10-17", "Statement": [{ "Effect": "Allow", "Principal": { "Service": "glue.amazonaws.com" }, "Action": "sts:AssumeRole" }] },
+        "ManagedPolicyArns": ["arn:aws:iam::aws:policy/service-role/AWSGlueServiceRole"],
+        "Policies": [{
+          "PolicyName": "S3Access",
+          "PolicyDocument": { "Version": "2012-10-17", "Statement": [{ "Effect": "Allow", "Action": ["s3:GetObject","s3:PutObject","s3:ListBucket"], "Resource": ["*"] }] }
+        }]
+      }
+    },
+    "RawCrawler": {
+      "Type": "AWS::Glue::Crawler",
+      "Properties": {
+        "Name": "raw-data-crawler",
+        "Role": { "Fn::GetAtt": ["GlueRole", "Arn"] },
+        "DatabaseName": { "Ref": "GlueDatabase" },
+        "Targets": { "S3Targets": [{ "Path": { "Fn::Sub": "s3://${RawDataBucket}/" } }] },
+        "SchemaChangePolicy": { "UpdateBehavior": "UPDATE_IN_DATABASE", "DeleteBehavior": "LOG" }
+      }
+    },
+    "ETLJob": {
+      "Type": "AWS::Glue::Job",
+      "Properties": {
+        "Name": "raw-to-processed-etl",
+        "Role": { "Fn::GetAtt": ["GlueRole", "Arn"] },
+        "GlueVersion": "4.0",
+        "WorkerType": "G.1X",
+        "NumberOfWorkers": 5,
+        "Command": {
+          "Name": "glueetl",
+          "ScriptLocation": { "Fn::Sub": "s3://${ProcessedDataBucket}/scripts/etl.py" },
+          "PythonVersion": "3"
+        },
+        "DefaultArguments": {
+          "--job-bookmark-option": "job-bookmark-enable",
+          "--TempDir": { "Fn::Sub": "s3://${ProcessedDataBucket}/temp/" }
+        }
+      }
+    },
+    "CurationJob": {
+      "Type": "AWS::Glue::Job",
+      "Properties": {
+        "Name": "processed-to-curated-etl",
+        "Role": { "Fn::GetAtt": ["GlueRole", "Arn"] },
+        "GlueVersion": "4.0",
+        "WorkerType": "G.1X",
+        "NumberOfWorkers": 3,
+        "Command": { "Name": "glueetl", "ScriptLocation": { "Fn::Sub": "s3://${CuratedDataBucket}/scripts/curate.py" }, "PythonVersion": "3" }
+      }
+    },
+    "AthenaWorkGroup": {
+      "Type": "AWS::Athena::WorkGroup",
+      "Properties": {
+        "Name": "datalake-workgroup",
+        "WorkGroupConfiguration": {
+          "ResultConfiguration": { "OutputLocation": { "Fn::Sub": "s3://${AthenaResultsBucket}/results/" }, "EncryptionConfiguration": { "EncryptionOption": "SSE_KMS", "KmsKey": { "Ref": "DataLakeKey" } } },
+          "EnforceWorkGroupConfiguration": true
+        }
+      }
+    },
+    "LakeFormationSettings": {
+      "Type": "AWS::LakeFormation::DataLakeSettings",
+      "Properties": {
+        "Admins": [{ "DataLakePrincipalIdentifier": { "Fn::GetAtt": ["GlueRole", "Arn"] } }]
+      }
+    },
+    "LakeFormationRawResource": {
+      "Type": "AWS::LakeFormation::Resource",
+      "Properties": {
+        "ResourceArn": { "Fn::GetAtt": ["RawDataBucket", "Arn"] },
+        "UseServiceLinkedRole": true
+      }
+    },
+    "GlueWorkflow": {
+      "Type": "AWS::Glue::Workflow",
+      "Properties": {
+        "Name": "datalake-etl-workflow",
+        "Description": "Orchestrates the data lake ETL pipeline"
+      }
+    },
+    "ScheduleTrigger": {
+      "Type": "AWS::Glue::Trigger",
+      "Properties": {
+        "Name": "daily-etl-trigger",
+        "WorkflowName": { "Ref": "GlueWorkflow" },
+        "Type": "SCHEDULED",
+        "Schedule": "cron(0 2 * * ? *)",
+        "Actions": [{ "JobName": { "Ref": "ETLJob" } }]
+      }
+    },
+    "SNSAlertTopic": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": {
+        "TopicName": "datalake-alerts",
+        "KmsMasterKeyId": { "Ref": "DataLakeKey" }
+      }
+    }
+  }
+}

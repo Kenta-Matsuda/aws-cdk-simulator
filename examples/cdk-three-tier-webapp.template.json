@@ -1,0 +1,1687 @@
+{
+ "Resources": {
+  "AppVpc80F1F7F9": {
+   "Type": "AWS::EC2::VPC",
+   "Properties": {
+    "CidrBlock": "10.0.0.0/16",
+    "EnableDnsHostnames": true,
+    "EnableDnsSupport": true,
+    "InstanceTenancy": "default",
+    "Tags": [
+     {
+      "Key": "Name",
+      "Value": "ThreeTierWebAppStack/AppVpc"
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/AppVpc/Resource"
+   }
+  },
+  "AppVpcPublicSubnet1SubnetDD9E0A08": {
+   "Type": "AWS::EC2::Subnet",
+   "Properties": {
+    "AvailabilityZone": {
+     "Fn::Select": [
+      0,
+      {
+       "Fn::GetAZs": ""
+      }
+     ]
+    },
+    "CidrBlock": "10.0.0.0/24",
+    "MapPublicIpOnLaunch": true,
+    "Tags": [
+     {
+      "Key": "aws-cdk:subnet-name",
+      "Value": "Public"
+     },
+     {
+      "Key": "aws-cdk:subnet-type",
+      "Value": "Public"
+     },
+     {
+      "Key": "Name",
+      "Value": "ThreeTierWebAppStack/AppVpc/PublicSubnet1"
+     }
+    ],
+    "VpcId": {
+     "Ref": "AppVpc80F1F7F9"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/AppVpc/PublicSubnet1/Subnet"
+   }
+  },
+  "AppVpcPublicSubnet1RouteTable96CCB335": {
+   "Type": "AWS::EC2::RouteTable",
+   "Properties": {
+    "Tags": [
+     {
+      "Key": "Name",
+      "Value": "ThreeTierWebAppStack/AppVpc/PublicSubnet1"
+     }
+    ],
+    "VpcId": {
+     "Ref": "AppVpc80F1F7F9"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/AppVpc/PublicSubnet1/RouteTable"
+   }
+  },
+  "AppVpcPublicSubnet1RouteTableAssociationAFB11A1C": {
+   "Type": "AWS::EC2::SubnetRouteTableAssociation",
+   "Properties": {
+    "RouteTableId": {
+     "Ref": "AppVpcPublicSubnet1RouteTable96CCB335"
+    },
+    "SubnetId": {
+     "Ref": "AppVpcPublicSubnet1SubnetDD9E0A08"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/AppVpc/PublicSubnet1/RouteTableAssociation"
+   }
+  },
+  "AppVpcPublicSubnet1DefaultRouteC1B28749": {
+   "Type": "AWS::EC2::Route",
+   "Properties": {
+    "DestinationCidrBlock": "0.0.0.0/0",
+    "GatewayId": {
+     "Ref": "AppVpcIGW826A76F0"
+    },
+    "RouteTableId": {
+     "Ref": "AppVpcPublicSubnet1RouteTable96CCB335"
+    }
+   },
+   "DependsOn": [
+    "AppVpcVPCGW1D33210A"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/AppVpc/PublicSubnet1/DefaultRoute"
+   }
+  },
+  "AppVpcPublicSubnet1EIPF0BFE5AB": {
+   "Type": "AWS::EC2::EIP",
+   "Properties": {
+    "Domain": "vpc",
+    "Tags": [
+     {
+      "Key": "Name",
+      "Value": "ThreeTierWebAppStack/AppVpc/PublicSubnet1"
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/AppVpc/PublicSubnet1/EIP"
+   }
+  },
+  "AppVpcPublicSubnet1NATGateway0D5C928D": {
+   "Type": "AWS::EC2::NatGateway",
+   "Properties": {
+    "AllocationId": {
+     "Fn::GetAtt": [
+      "AppVpcPublicSubnet1EIPF0BFE5AB",
+      "AllocationId"
+     ]
+    },
+    "SubnetId": {
+     "Ref": "AppVpcPublicSubnet1SubnetDD9E0A08"
+    },
+    "Tags": [
+     {
+      "Key": "Name",
+      "Value": "ThreeTierWebAppStack/AppVpc/PublicSubnet1"
+     }
+    ]
+   },
+   "DependsOn": [
+    "AppVpcPublicSubnet1DefaultRouteC1B28749",
+    "AppVpcPublicSubnet1RouteTableAssociationAFB11A1C"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/AppVpc/PublicSubnet1/NATGateway"
+   }
+  },
+  "AppVpcPublicSubnet2SubnetDFE2ABB8": {
+   "Type": "AWS::EC2::Subnet",
+   "Properties": {
+    "AvailabilityZone": {
+     "Fn::Select": [
+      1,
+      {
+       "Fn::GetAZs": ""
+      }
+     ]
+    },
+    "CidrBlock": "10.0.1.0/24",
+    "MapPublicIpOnLaunch": true,
+    "Tags": [
+     {
+      "Key": "aws-cdk:subnet-name",
+      "Value": "Public"
+     },
+     {
+      "Key": "aws-cdk:subnet-type",
+      "Value": "Public"
+     },
+     {
+      "Key": "Name",
+      "Value": "ThreeTierWebAppStack/AppVpc/PublicSubnet2"
+     }
+    ],
+    "VpcId": {
+     "Ref": "AppVpc80F1F7F9"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/AppVpc/PublicSubnet2/Subnet"
+   }
+  },
+  "AppVpcPublicSubnet2RouteTable961D28F7": {
+   "Type": "AWS::EC2::RouteTable",
+   "Properties": {
+    "Tags": [
+     {
+      "Key": "Name",
+      "Value": "ThreeTierWebAppStack/AppVpc/PublicSubnet2"
+     }
+    ],
+    "VpcId": {
+     "Ref": "AppVpc80F1F7F9"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/AppVpc/PublicSubnet2/RouteTable"
+   }
+  },
+  "AppVpcPublicSubnet2RouteTableAssociationD784754F": {
+   "Type": "AWS::EC2::SubnetRouteTableAssociation",
+   "Properties": {
+    "RouteTableId": {
+     "Ref": "AppVpcPublicSubnet2RouteTable961D28F7"
+    },
+    "SubnetId": {
+     "Ref": "AppVpcPublicSubnet2SubnetDFE2ABB8"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/AppVpc/PublicSubnet2/RouteTableAssociation"
+   }
+  },
+  "AppVpcPublicSubnet2DefaultRoute66E67257": {
+   "Type": "AWS::EC2::Route",
+   "Properties": {
+    "DestinationCidrBlock": "0.0.0.0/0",
+    "GatewayId": {
+     "Ref": "AppVpcIGW826A76F0"
+    },
+    "RouteTableId": {
+     "Ref": "AppVpcPublicSubnet2RouteTable961D28F7"
+    }
+   },
+   "DependsOn": [
+    "AppVpcVPCGW1D33210A"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/AppVpc/PublicSubnet2/DefaultRoute"
+   }
+  },
+  "AppVpcPrivateSubnet1Subnet191FA232": {
+   "Type": "AWS::EC2::Subnet",
+   "Properties": {
+    "AvailabilityZone": {
+     "Fn::Select": [
+      0,
+      {
+       "Fn::GetAZs": ""
+      }
+     ]
+    },
+    "CidrBlock": "10.0.2.0/24",
+    "MapPublicIpOnLaunch": false,
+    "Tags": [
+     {
+      "Key": "aws-cdk:subnet-name",
+      "Value": "Private"
+     },
+     {
+      "Key": "aws-cdk:subnet-type",
+      "Value": "Private"
+     },
+     {
+      "Key": "Name",
+      "Value": "ThreeTierWebAppStack/AppVpc/PrivateSubnet1"
+     }
+    ],
+    "VpcId": {
+     "Ref": "AppVpc80F1F7F9"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/AppVpc/PrivateSubnet1/Subnet"
+   }
+  },
+  "AppVpcPrivateSubnet1RouteTableEBC6D985": {
+   "Type": "AWS::EC2::RouteTable",
+   "Properties": {
+    "Tags": [
+     {
+      "Key": "Name",
+      "Value": "ThreeTierWebAppStack/AppVpc/PrivateSubnet1"
+     }
+    ],
+    "VpcId": {
+     "Ref": "AppVpc80F1F7F9"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/AppVpc/PrivateSubnet1/RouteTable"
+   }
+  },
+  "AppVpcPrivateSubnet1RouteTableAssociation96B40FF1": {
+   "Type": "AWS::EC2::SubnetRouteTableAssociation",
+   "Properties": {
+    "RouteTableId": {
+     "Ref": "AppVpcPrivateSubnet1RouteTableEBC6D985"
+    },
+    "SubnetId": {
+     "Ref": "AppVpcPrivateSubnet1Subnet191FA232"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/AppVpc/PrivateSubnet1/RouteTableAssociation"
+   }
+  },
+  "AppVpcPrivateSubnet1DefaultRouteF1934EA6": {
+   "Type": "AWS::EC2::Route",
+   "Properties": {
+    "DestinationCidrBlock": "0.0.0.0/0",
+    "NatGatewayId": {
+     "Ref": "AppVpcPublicSubnet1NATGateway0D5C928D"
+    },
+    "RouteTableId": {
+     "Ref": "AppVpcPrivateSubnet1RouteTableEBC6D985"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/AppVpc/PrivateSubnet1/DefaultRoute"
+   }
+  },
+  "AppVpcPrivateSubnet2Subnet9EA093CC": {
+   "Type": "AWS::EC2::Subnet",
+   "Properties": {
+    "AvailabilityZone": {
+     "Fn::Select": [
+      1,
+      {
+       "Fn::GetAZs": ""
+      }
+     ]
+    },
+    "CidrBlock": "10.0.3.0/24",
+    "MapPublicIpOnLaunch": false,
+    "Tags": [
+     {
+      "Key": "aws-cdk:subnet-name",
+      "Value": "Private"
+     },
+     {
+      "Key": "aws-cdk:subnet-type",
+      "Value": "Private"
+     },
+     {
+      "Key": "Name",
+      "Value": "ThreeTierWebAppStack/AppVpc/PrivateSubnet2"
+     }
+    ],
+    "VpcId": {
+     "Ref": "AppVpc80F1F7F9"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/AppVpc/PrivateSubnet2/Subnet"
+   }
+  },
+  "AppVpcPrivateSubnet2RouteTableD5D563B7": {
+   "Type": "AWS::EC2::RouteTable",
+   "Properties": {
+    "Tags": [
+     {
+      "Key": "Name",
+      "Value": "ThreeTierWebAppStack/AppVpc/PrivateSubnet2"
+     }
+    ],
+    "VpcId": {
+     "Ref": "AppVpc80F1F7F9"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/AppVpc/PrivateSubnet2/RouteTable"
+   }
+  },
+  "AppVpcPrivateSubnet2RouteTableAssociationEF520DA2": {
+   "Type": "AWS::EC2::SubnetRouteTableAssociation",
+   "Properties": {
+    "RouteTableId": {
+     "Ref": "AppVpcPrivateSubnet2RouteTableD5D563B7"
+    },
+    "SubnetId": {
+     "Ref": "AppVpcPrivateSubnet2Subnet9EA093CC"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/AppVpc/PrivateSubnet2/RouteTableAssociation"
+   }
+  },
+  "AppVpcPrivateSubnet2DefaultRouteCBAB1884": {
+   "Type": "AWS::EC2::Route",
+   "Properties": {
+    "DestinationCidrBlock": "0.0.0.0/0",
+    "NatGatewayId": {
+     "Ref": "AppVpcPublicSubnet1NATGateway0D5C928D"
+    },
+    "RouteTableId": {
+     "Ref": "AppVpcPrivateSubnet2RouteTableD5D563B7"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/AppVpc/PrivateSubnet2/DefaultRoute"
+   }
+  },
+  "AppVpcIsolatedSubnet1Subnet157D4FDB": {
+   "Type": "AWS::EC2::Subnet",
+   "Properties": {
+    "AvailabilityZone": {
+     "Fn::Select": [
+      0,
+      {
+       "Fn::GetAZs": ""
+      }
+     ]
+    },
+    "CidrBlock": "10.0.4.0/24",
+    "MapPublicIpOnLaunch": false,
+    "Tags": [
+     {
+      "Key": "aws-cdk:subnet-name",
+      "Value": "Isolated"
+     },
+     {
+      "Key": "aws-cdk:subnet-type",
+      "Value": "Isolated"
+     },
+     {
+      "Key": "Name",
+      "Value": "ThreeTierWebAppStack/AppVpc/IsolatedSubnet1"
+     }
+    ],
+    "VpcId": {
+     "Ref": "AppVpc80F1F7F9"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/AppVpc/IsolatedSubnet1/Subnet"
+   }
+  },
+  "AppVpcIsolatedSubnet1RouteTable31A65FDC": {
+   "Type": "AWS::EC2::RouteTable",
+   "Properties": {
+    "Tags": [
+     {
+      "Key": "Name",
+      "Value": "ThreeTierWebAppStack/AppVpc/IsolatedSubnet1"
+     }
+    ],
+    "VpcId": {
+     "Ref": "AppVpc80F1F7F9"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/AppVpc/IsolatedSubnet1/RouteTable"
+   }
+  },
+  "AppVpcIsolatedSubnet1RouteTableAssociationCAAF90C5": {
+   "Type": "AWS::EC2::SubnetRouteTableAssociation",
+   "Properties": {
+    "RouteTableId": {
+     "Ref": "AppVpcIsolatedSubnet1RouteTable31A65FDC"
+    },
+    "SubnetId": {
+     "Ref": "AppVpcIsolatedSubnet1Subnet157D4FDB"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/AppVpc/IsolatedSubnet1/RouteTableAssociation"
+   }
+  },
+  "AppVpcIsolatedSubnet2Subnet328F244F": {
+   "Type": "AWS::EC2::Subnet",
+   "Properties": {
+    "AvailabilityZone": {
+     "Fn::Select": [
+      1,
+      {
+       "Fn::GetAZs": ""
+      }
+     ]
+    },
+    "CidrBlock": "10.0.5.0/24",
+    "MapPublicIpOnLaunch": false,
+    "Tags": [
+     {
+      "Key": "aws-cdk:subnet-name",
+      "Value": "Isolated"
+     },
+     {
+      "Key": "aws-cdk:subnet-type",
+      "Value": "Isolated"
+     },
+     {
+      "Key": "Name",
+      "Value": "ThreeTierWebAppStack/AppVpc/IsolatedSubnet2"
+     }
+    ],
+    "VpcId": {
+     "Ref": "AppVpc80F1F7F9"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/AppVpc/IsolatedSubnet2/Subnet"
+   }
+  },
+  "AppVpcIsolatedSubnet2RouteTable94EBC709": {
+   "Type": "AWS::EC2::RouteTable",
+   "Properties": {
+    "Tags": [
+     {
+      "Key": "Name",
+      "Value": "ThreeTierWebAppStack/AppVpc/IsolatedSubnet2"
+     }
+    ],
+    "VpcId": {
+     "Ref": "AppVpc80F1F7F9"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/AppVpc/IsolatedSubnet2/RouteTable"
+   }
+  },
+  "AppVpcIsolatedSubnet2RouteTableAssociation3741CA38": {
+   "Type": "AWS::EC2::SubnetRouteTableAssociation",
+   "Properties": {
+    "RouteTableId": {
+     "Ref": "AppVpcIsolatedSubnet2RouteTable94EBC709"
+    },
+    "SubnetId": {
+     "Ref": "AppVpcIsolatedSubnet2Subnet328F244F"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/AppVpc/IsolatedSubnet2/RouteTableAssociation"
+   }
+  },
+  "AppVpcIGW826A76F0": {
+   "Type": "AWS::EC2::InternetGateway",
+   "Properties": {
+    "Tags": [
+     {
+      "Key": "Name",
+      "Value": "ThreeTierWebAppStack/AppVpc"
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/AppVpc/IGW"
+   }
+  },
+  "AppVpcVPCGW1D33210A": {
+   "Type": "AWS::EC2::VPCGatewayAttachment",
+   "Properties": {
+    "InternetGatewayId": {
+     "Ref": "AppVpcIGW826A76F0"
+    },
+    "VpcId": {
+     "Ref": "AppVpc80F1F7F9"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/AppVpc/VPCGW"
+   }
+  },
+  "AppVpcRestrictDefaultSecurityGroupCustomResourceDD8E3F34": {
+   "Type": "Custom::VpcRestrictDefaultSG",
+   "Properties": {
+    "ServiceToken": {
+     "Fn::GetAtt": [
+      "CustomVpcRestrictDefaultSGCustomResourceProviderHandlerDC833E5E",
+      "Arn"
+     ]
+    },
+    "DefaultSecurityGroupId": {
+     "Fn::GetAtt": [
+      "AppVpc80F1F7F9",
+      "DefaultSecurityGroup"
+     ]
+    },
+    "Account": {
+     "Ref": "AWS::AccountId"
+    }
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/AppVpc/RestrictDefaultSecurityGroupCustomResource/Default"
+   }
+  },
+  "CustomVpcRestrictDefaultSGCustomResourceProviderRole26592FE0": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Version": "2012-10-17",
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "lambda.amazonaws.com"
+       }
+      }
+     ]
+    },
+    "ManagedPolicyArns": [
+     {
+      "Fn::Sub": "arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+     }
+    ],
+    "Policies": [
+     {
+      "PolicyName": "Inline",
+      "PolicyDocument": {
+       "Version": "2012-10-17",
+       "Statement": [
+        {
+         "Effect": "Allow",
+         "Action": [
+          "ec2:AuthorizeSecurityGroupIngress",
+          "ec2:AuthorizeSecurityGroupEgress",
+          "ec2:RevokeSecurityGroupIngress",
+          "ec2:RevokeSecurityGroupEgress"
+         ],
+         "Resource": [
+          {
+           "Fn::Join": [
+            "",
+            [
+             "arn:",
+             {
+              "Ref": "AWS::Partition"
+             },
+             ":ec2:",
+             {
+              "Ref": "AWS::Region"
+             },
+             ":",
+             {
+              "Ref": "AWS::AccountId"
+             },
+             ":security-group/",
+             {
+              "Fn::GetAtt": [
+               "AppVpc80F1F7F9",
+               "DefaultSecurityGroup"
+              ]
+             }
+            ]
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/Custom::VpcRestrictDefaultSGCustomResourceProvider/Role"
+   }
+  },
+  "CustomVpcRestrictDefaultSGCustomResourceProviderHandlerDC833E5E": {
+   "Type": "AWS::Lambda::Function",
+   "Properties": {
+    "Code": {
+     "S3Bucket": {
+      "Fn::Sub": "cdk-hnb659fds-assets-${AWS::AccountId}-${AWS::Region}"
+     },
+     "S3Key": "7fa1e366ee8a9ded01fc355f704cff92bfd179574e6f9cfee800a3541df1b200.zip"
+    },
+    "Timeout": 900,
+    "MemorySize": 128,
+    "Handler": "__entrypoint__.handler",
+    "Role": {
+     "Fn::GetAtt": [
+      "CustomVpcRestrictDefaultSGCustomResourceProviderRole26592FE0",
+      "Arn"
+     ]
+    },
+    "Runtime": "nodejs22.x",
+    "Description": "Lambda function for removing all inbound/outbound rules from the VPC default security group"
+   },
+   "DependsOn": [
+    "CustomVpcRestrictDefaultSGCustomResourceProviderRole26592FE0"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/Custom::VpcRestrictDefaultSGCustomResourceProvider/Handler",
+    "aws:asset:path": "asset.7fa1e366ee8a9ded01fc355f704cff92bfd179574e6f9cfee800a3541df1b200",
+    "aws:asset:property": "Code"
+   }
+  },
+  "AppCluster99B78AC1": {
+   "Type": "AWS::ECS::Cluster",
+   "Properties": {
+    "ClusterSettings": [
+     {
+      "Name": "containerInsights",
+      "Value": "enabled"
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/AppCluster/Resource"
+   }
+  },
+  "DatabaseSubnets56F17B9A": {
+   "Type": "AWS::RDS::DBSubnetGroup",
+   "Properties": {
+    "DBSubnetGroupDescription": "Subnets for Database database",
+    "SubnetIds": [
+     {
+      "Ref": "AppVpcIsolatedSubnet1Subnet157D4FDB"
+     },
+     {
+      "Ref": "AppVpcIsolatedSubnet2Subnet328F244F"
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/Database/Subnets/Default"
+   }
+  },
+  "DatabaseSecurityGroup5C91FDCB": {
+   "Type": "AWS::EC2::SecurityGroup",
+   "Properties": {
+    "GroupDescription": "RDS security group",
+    "SecurityGroupEgress": [
+     {
+      "CidrIp": "0.0.0.0/0",
+      "Description": "Allow all outbound traffic by default",
+      "IpProtocol": "-1"
+     }
+    ],
+    "VpcId": {
+     "Ref": "AppVpc80F1F7F9"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/Database/SecurityGroup/Resource"
+   }
+  },
+  "DatabaseSecurityGroupfromThreeTierWebAppStackWebServiceSecurityGroupD8F1E6C5IndirectPort3C542822": {
+   "Type": "AWS::EC2::SecurityGroupIngress",
+   "Properties": {
+    "Description": "from ThreeTierWebAppStackWebServiceSecurityGroupD8F1E6C5:{IndirectPort}",
+    "FromPort": {
+     "Fn::GetAtt": [
+      "DatabaseB269D8BB",
+      "Endpoint.Port"
+     ]
+    },
+    "GroupId": {
+     "Fn::GetAtt": [
+      "DatabaseSecurityGroup5C91FDCB",
+      "GroupId"
+     ]
+    },
+    "IpProtocol": "tcp",
+    "SourceSecurityGroupId": {
+     "Fn::GetAtt": [
+      "WebServiceSecurityGroup7A3EB149",
+      "GroupId"
+     ]
+    },
+    "ToPort": {
+     "Fn::GetAtt": [
+      "DatabaseB269D8BB",
+      "Endpoint.Port"
+     ]
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/Database/SecurityGroup/from ThreeTierWebAppStackWebServiceSecurityGroupD8F1E6C5:{IndirectPort}"
+   }
+  },
+  "DatabaseSecret3B817195": {
+   "Type": "AWS::SecretsManager::Secret",
+   "Properties": {
+    "Description": {
+     "Fn::Join": [
+      "",
+      [
+       "Generated by the CDK for stack: ",
+       {
+        "Ref": "AWS::StackName"
+       }
+      ]
+     ]
+    },
+    "GenerateSecretString": {
+     "ExcludeCharacters": " %+~`#$&*()|[]{}:;<>?!'/@\"\\",
+     "GenerateStringKey": "password",
+     "PasswordLength": 30,
+     "SecretStringTemplate": "{\"username\":\"postgres\"}"
+    }
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/Database/Secret/Resource"
+   }
+  },
+  "DatabaseSecretAttachmentE5D1B020": {
+   "Type": "AWS::SecretsManager::SecretTargetAttachment",
+   "Properties": {
+    "SecretId": {
+     "Ref": "DatabaseSecret3B817195"
+    },
+    "TargetId": {
+     "Ref": "DatabaseB269D8BB"
+    },
+    "TargetType": "AWS::RDS::DBCluster"
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/Database/Secret/Attachment/Resource"
+   }
+  },
+  "DatabaseB269D8BB": {
+   "Type": "AWS::RDS::DBCluster",
+   "Properties": {
+    "CopyTagsToSnapshot": true,
+    "DBClusterParameterGroupName": "default.aurora-postgresql15",
+    "DBSubnetGroupName": {
+     "Ref": "DatabaseSubnets56F17B9A"
+    },
+    "Engine": "aurora-postgresql",
+    "EngineVersion": "15.4",
+    "MasterUserPassword": {
+     "Fn::Join": [
+      "",
+      [
+       "{{resolve:secretsmanager:",
+       {
+        "Ref": "DatabaseSecret3B817195"
+       },
+       ":SecretString:password::}}"
+      ]
+     ]
+    },
+    "MasterUsername": {
+     "Fn::Join": [
+      "",
+      [
+       "{{resolve:secretsmanager:",
+       {
+        "Ref": "DatabaseSecret3B817195"
+       },
+       ":SecretString:username::}}"
+      ]
+     ]
+    },
+    "Port": 5432,
+    "ServerlessV2ScalingConfiguration": {
+     "MaxCapacity": 2,
+     "MinCapacity": 0.5
+    },
+    "VpcSecurityGroupIds": [
+     {
+      "Fn::GetAtt": [
+       "DatabaseSecurityGroup5C91FDCB",
+       "GroupId"
+      ]
+     }
+    ]
+   },
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/Database/Resource"
+   }
+  },
+  "Databasewriter2462CC03": {
+   "Type": "AWS::RDS::DBInstance",
+   "Properties": {
+    "DBClusterIdentifier": {
+     "Ref": "DatabaseB269D8BB"
+    },
+    "DBInstanceClass": "db.serverless",
+    "Engine": "aurora-postgresql",
+    "PromotionTier": 0,
+    "PubliclyAccessible": false
+   },
+   "DependsOn": [
+    "AppVpcIsolatedSubnet1RouteTableAssociationCAAF90C5",
+    "AppVpcIsolatedSubnet2RouteTableAssociation3741CA38"
+   ],
+   "UpdateReplacePolicy": "Delete",
+   "DeletionPolicy": "Delete",
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/Database/writer/Resource"
+   }
+  },
+  "WebServiceLB9CAD0C10": {
+   "Type": "AWS::ElasticLoadBalancingV2::LoadBalancer",
+   "Properties": {
+    "LoadBalancerAttributes": [
+     {
+      "Key": "deletion_protection.enabled",
+      "Value": "false"
+     }
+    ],
+    "Scheme": "internet-facing",
+    "SecurityGroups": [
+     {
+      "Fn::GetAtt": [
+       "WebServiceLBSecurityGroup66424F28",
+       "GroupId"
+      ]
+     }
+    ],
+    "Subnets": [
+     {
+      "Ref": "AppVpcPublicSubnet1SubnetDD9E0A08"
+     },
+     {
+      "Ref": "AppVpcPublicSubnet2SubnetDFE2ABB8"
+     }
+    ],
+    "Type": "application"
+   },
+   "DependsOn": [
+    "AppVpcPublicSubnet1DefaultRouteC1B28749",
+    "AppVpcPublicSubnet1RouteTableAssociationAFB11A1C",
+    "AppVpcPublicSubnet2DefaultRoute66E67257",
+    "AppVpcPublicSubnet2RouteTableAssociationD784754F"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/WebService/LB/Resource"
+   }
+  },
+  "WebServiceLBSecurityGroup66424F28": {
+   "Type": "AWS::EC2::SecurityGroup",
+   "Properties": {
+    "GroupDescription": "Automatically created Security Group for ELB ThreeTierWebAppStackWebServiceLB89081C78",
+    "SecurityGroupIngress": [
+     {
+      "CidrIp": "0.0.0.0/0",
+      "Description": "Allow from anyone on port 80",
+      "FromPort": 80,
+      "IpProtocol": "tcp",
+      "ToPort": 80
+     }
+    ],
+    "VpcId": {
+     "Ref": "AppVpc80F1F7F9"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/WebService/LB/SecurityGroup/Resource"
+   }
+  },
+  "WebServiceLBSecurityGrouptoThreeTierWebAppStackWebServiceSecurityGroupD8F1E6C58002E855FD": {
+   "Type": "AWS::EC2::SecurityGroupEgress",
+   "Properties": {
+    "Description": "Load balancer to target",
+    "DestinationSecurityGroupId": {
+     "Fn::GetAtt": [
+      "WebServiceSecurityGroup7A3EB149",
+      "GroupId"
+     ]
+    },
+    "FromPort": 80,
+    "GroupId": {
+     "Fn::GetAtt": [
+      "WebServiceLBSecurityGroup66424F28",
+      "GroupId"
+     ]
+    },
+    "IpProtocol": "tcp",
+    "ToPort": 80
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/WebService/LB/SecurityGroup/to ThreeTierWebAppStackWebServiceSecurityGroupD8F1E6C5:80"
+   }
+  },
+  "WebServiceLBPublicListenerEA62BC7F": {
+   "Type": "AWS::ElasticLoadBalancingV2::Listener",
+   "Properties": {
+    "DefaultActions": [
+     {
+      "TargetGroupArn": {
+       "Ref": "WebServiceLBPublicListenerECSGroup909B7188"
+      },
+      "Type": "forward"
+     }
+    ],
+    "LoadBalancerArn": {
+     "Ref": "WebServiceLB9CAD0C10"
+    },
+    "Port": 80,
+    "Protocol": "HTTP"
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/WebService/LB/PublicListener/Resource"
+   }
+  },
+  "WebServiceLBPublicListenerECSGroup909B7188": {
+   "Type": "AWS::ElasticLoadBalancingV2::TargetGroup",
+   "Properties": {
+    "Port": 80,
+    "Protocol": "HTTP",
+    "TargetGroupAttributes": [
+     {
+      "Key": "stickiness.enabled",
+      "Value": "false"
+     }
+    ],
+    "TargetType": "ip",
+    "VpcId": {
+     "Ref": "AppVpc80F1F7F9"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/WebService/LB/PublicListener/ECSGroup/Resource"
+   }
+  },
+  "WebServiceTaskDefTaskRole39B734D2": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "ecs-tasks.amazonaws.com"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/WebService/TaskDef/TaskRole/Resource"
+   }
+  },
+  "WebServiceTaskDef0DAE0F9A": {
+   "Type": "AWS::ECS::TaskDefinition",
+   "Properties": {
+    "ContainerDefinitions": [
+     {
+      "Environment": [
+       {
+        "Name": "DB_HOST",
+        "Value": {
+         "Fn::GetAtt": [
+          "DatabaseB269D8BB",
+          "Endpoint.Address"
+         ]
+        }
+       },
+       {
+        "Name": "DB_PORT",
+        "Value": {
+         "Fn::GetAtt": [
+          "DatabaseB269D8BB",
+          "Endpoint.Port"
+         ]
+        }
+       }
+      ],
+      "Essential": true,
+      "Image": "amazon/amazon-ecs-sample",
+      "LogConfiguration": {
+       "LogDriver": "awslogs",
+       "Options": {
+        "awslogs-group": {
+         "Ref": "WebServiceTaskDefwebLogGroup66B9C4A1"
+        },
+        "awslogs-stream-prefix": "WebService",
+        "awslogs-region": {
+         "Ref": "AWS::Region"
+        }
+       }
+      },
+      "Name": "web",
+      "PortMappings": [
+       {
+        "ContainerPort": 80,
+        "Protocol": "tcp"
+       }
+      ]
+     }
+    ],
+    "Cpu": "256",
+    "ExecutionRoleArn": {
+     "Fn::GetAtt": [
+      "WebServiceTaskDefExecutionRole9E63B6B2",
+      "Arn"
+     ]
+    },
+    "Family": "ThreeTierWebAppStackWebServiceTaskDefECE8D42D",
+    "Memory": "512",
+    "NetworkMode": "awsvpc",
+    "RequiresCompatibilities": [
+     "FARGATE"
+    ],
+    "TaskRoleArn": {
+     "Fn::GetAtt": [
+      "WebServiceTaskDefTaskRole39B734D2",
+      "Arn"
+     ]
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/WebService/TaskDef/Resource"
+   }
+  },
+  "WebServiceTaskDefwebLogGroup66B9C4A1": {
+   "Type": "AWS::Logs::LogGroup",
+   "UpdateReplacePolicy": "Retain",
+   "DeletionPolicy": "Retain",
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/WebService/TaskDef/web/LogGroup/Resource"
+   }
+  },
+  "WebServiceTaskDefExecutionRole9E63B6B2": {
+   "Type": "AWS::IAM::Role",
+   "Properties": {
+    "AssumeRolePolicyDocument": {
+     "Statement": [
+      {
+       "Action": "sts:AssumeRole",
+       "Effect": "Allow",
+       "Principal": {
+        "Service": "ecs-tasks.amazonaws.com"
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    }
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/WebService/TaskDef/ExecutionRole/Resource"
+   }
+  },
+  "WebServiceTaskDefExecutionRoleDefaultPolicyF65F7670": {
+   "Type": "AWS::IAM::Policy",
+   "Properties": {
+    "PolicyDocument": {
+     "Statement": [
+      {
+       "Action": [
+        "logs:CreateLogStream",
+        "logs:PutLogEvents"
+       ],
+       "Effect": "Allow",
+       "Resource": {
+        "Fn::GetAtt": [
+         "WebServiceTaskDefwebLogGroup66B9C4A1",
+         "Arn"
+        ]
+       }
+      }
+     ],
+     "Version": "2012-10-17"
+    },
+    "PolicyName": "WebServiceTaskDefExecutionRoleDefaultPolicyF65F7670",
+    "Roles": [
+     {
+      "Ref": "WebServiceTaskDefExecutionRole9E63B6B2"
+     }
+    ]
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/WebService/TaskDef/ExecutionRole/DefaultPolicy/Resource"
+   }
+  },
+  "WebService5EA589E6": {
+   "Type": "AWS::ECS::Service",
+   "Properties": {
+    "Cluster": {
+     "Ref": "AppCluster99B78AC1"
+    },
+    "DeploymentConfiguration": {
+     "MaximumPercent": 200,
+     "MinimumHealthyPercent": 50
+    },
+    "DesiredCount": 2,
+    "EnableECSManagedTags": false,
+    "HealthCheckGracePeriodSeconds": 60,
+    "LaunchType": "FARGATE",
+    "LoadBalancers": [
+     {
+      "ContainerName": "web",
+      "ContainerPort": 80,
+      "TargetGroupArn": {
+       "Ref": "WebServiceLBPublicListenerECSGroup909B7188"
+      }
+     }
+    ],
+    "NetworkConfiguration": {
+     "AwsvpcConfiguration": {
+      "AssignPublicIp": "DISABLED",
+      "SecurityGroups": [
+       {
+        "Fn::GetAtt": [
+         "WebServiceSecurityGroup7A3EB149",
+         "GroupId"
+        ]
+       }
+      ],
+      "Subnets": [
+       {
+        "Ref": "AppVpcPrivateSubnet1Subnet191FA232"
+       },
+       {
+        "Ref": "AppVpcPrivateSubnet2Subnet9EA093CC"
+       }
+      ]
+     }
+    },
+    "TaskDefinition": {
+     "Ref": "WebServiceTaskDef0DAE0F9A"
+    }
+   },
+   "DependsOn": [
+    "WebServiceLBPublicListenerECSGroup909B7188",
+    "WebServiceLBPublicListenerEA62BC7F",
+    "WebServiceTaskDefTaskRole39B734D2"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/WebService/Service/Service"
+   }
+  },
+  "WebServiceSecurityGroup7A3EB149": {
+   "Type": "AWS::EC2::SecurityGroup",
+   "Properties": {
+    "GroupDescription": "ThreeTierWebAppStack/WebService/Service/SecurityGroup",
+    "SecurityGroupEgress": [
+     {
+      "CidrIp": "0.0.0.0/0",
+      "Description": "Allow all outbound traffic by default",
+      "IpProtocol": "-1"
+     }
+    ],
+    "VpcId": {
+     "Ref": "AppVpc80F1F7F9"
+    }
+   },
+   "DependsOn": [
+    "WebServiceTaskDefTaskRole39B734D2"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/WebService/Service/SecurityGroup/Resource"
+   }
+  },
+  "WebServiceSecurityGroupfromThreeTierWebAppStackWebServiceLBSecurityGroupF8BDB0428018CCCB32": {
+   "Type": "AWS::EC2::SecurityGroupIngress",
+   "Properties": {
+    "Description": "Load balancer to target",
+    "FromPort": 80,
+    "GroupId": {
+     "Fn::GetAtt": [
+      "WebServiceSecurityGroup7A3EB149",
+      "GroupId"
+     ]
+    },
+    "IpProtocol": "tcp",
+    "SourceSecurityGroupId": {
+     "Fn::GetAtt": [
+      "WebServiceLBSecurityGroup66424F28",
+      "GroupId"
+     ]
+    },
+    "ToPort": 80
+   },
+   "DependsOn": [
+    "WebServiceTaskDefTaskRole39B734D2"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/WebService/Service/SecurityGroup/from ThreeTierWebAppStackWebServiceLBSecurityGroupF8BDB042:80"
+   }
+  },
+  "WebServiceTaskCountTargetD0215E6E": {
+   "Type": "AWS::ApplicationAutoScaling::ScalableTarget",
+   "Properties": {
+    "MaxCapacity": 10,
+    "MinCapacity": 1,
+    "ResourceId": {
+     "Fn::Join": [
+      "",
+      [
+       "service/",
+       {
+        "Ref": "AppCluster99B78AC1"
+       },
+       "/",
+       {
+        "Fn::GetAtt": [
+         "WebService5EA589E6",
+         "Name"
+        ]
+       }
+      ]
+     ]
+    },
+    "RoleARN": {
+     "Fn::Join": [
+      "",
+      [
+       "arn:",
+       {
+        "Ref": "AWS::Partition"
+       },
+       ":iam::",
+       {
+        "Ref": "AWS::AccountId"
+       },
+       ":role/aws-service-role/ecs.application-autoscaling.amazonaws.com/AWSServiceRoleForApplicationAutoScaling_ECSService"
+      ]
+     ]
+    },
+    "ScalableDimension": "ecs:service:DesiredCount",
+    "ServiceNamespace": "ecs"
+   },
+   "DependsOn": [
+    "WebServiceTaskDefTaskRole39B734D2"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/WebService/Service/TaskCount/Target/Resource"
+   }
+  },
+  "WebServiceTaskCountTargetCpuScaling29F758B1": {
+   "Type": "AWS::ApplicationAutoScaling::ScalingPolicy",
+   "Properties": {
+    "PolicyName": "ThreeTierWebAppStackWebServiceTaskCountTargetCpuScaling13E0CB9D",
+    "PolicyType": "TargetTrackingScaling",
+    "ScalingTargetId": {
+     "Ref": "WebServiceTaskCountTargetD0215E6E"
+    },
+    "TargetTrackingScalingPolicyConfiguration": {
+     "PredefinedMetricSpecification": {
+      "PredefinedMetricType": "ECSServiceAverageCPUUtilization"
+     },
+     "TargetValue": 70
+    }
+   },
+   "DependsOn": [
+    "WebServiceTaskDefTaskRole39B734D2"
+   ],
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/WebService/Service/TaskCount/Target/CpuScaling/Resource"
+   }
+  },
+  "CDKMetadata": {
+   "Type": "AWS::CDK::Metadata",
+   "Properties": {
+    "Analytics": "v2:deflate64:H4sIAAAAAAAA/+1XUW/bNhD+LdVjwWqrUXRA3hynLYyljWF7eZgRFGfyorChSI1H2vUE/feBpCTLdtJu3R78sAdD5B3v+PF49x09ykdv3uQ/v4AtveLi8ZWS67xeOOCPDLb0uUY+yuvbiq/qrISv4z8pu8heZizT4D6Awy3sOgn5tUY3MfpeFt6Ck0ZnF6s601DiwZLlrgqCmV8ryTOWcSnsR6DHuKhh37CwcgMO/4nJlIwCh+LE5q65Y5N7fTubsARkEc1WdQYbkArWUkm3+93ozu2m4lPRjoOrS2X4YzsvoUpOptWNvgav+UN24axHlslq83ZytByIZKGn1ebtWAiLRDd6YrGNWHugs0ARgQjxqb/r7GKVvczuzgbgeaBIqZQSKIzmxjtcwlrhXr6XjYkMl9FBvzgM3k1n4bMPNmvz/T/PzHtQdAYx/3cwzgfJmcA4HyT/wzg7GJGhptqh1djzS+p/7WzsHPCHErVjC+TeSrf7YI2vVnUmkLiVVe8tYt8fT4ipLsKmc68wdYiQjeETIcd20VmwJ7yBUmY7VurGu7XxWrRHfdJ5nXHQU62kxiRJzM2N1siDz+454rX8w2Mb4eYUEAjx7hnUweUB6L9/zO96Ta1iGOATQbvNiTw5bhhyyuuJ8uTQroaR5UY7kBrtVJMsHhyl6KQ9WwP2HmwBoRXR4xXeSy1D0CLOo1+0OlzGJt0OA1nrcIF2IzmuOst2zhYcVGh7wdPEeO0aZgXl9RU4WAPh/iCoCxmqoxu1T7iAJglu0VLMmjq790r107Zkvhg7FDUsq8BCiQ5tjN97KKXada9EqQuFvxHauXGxUMZVpSSHQV6mXQ/MBN6DVy7YHTw5q8pYh+LaFAE1dQAI7QatQqLb0UepJ1ABl67HMNTC1yPt1kqH9qjg4ig9CCjE4enHbsMyi6XZgJoZJXnwKJCcNbvABMn8+8X9w3t1fHN1OdiKdRe+QG7jcwY1t7u48a+4D0lQftqH1mK8lTkWfW2HOvNHF3Bs9pRv/MqVFzh5AAvcoaXBFsDxRs+AaGusmMTIS5g8gC6QvoGkPWZXW3Ey1eRAc2xYQkUlaCjQ5nUqaIuRYS26JdgC3Z54V3V7kHZHF/WDnZ42i4zwuQIX2J3yQR5fGxCXoAIacVimDBWQk1wZEOu4QupiM8rrp63takgKQwUbGkhyqPeLD5ikUw4N0kl6FhxMGyahzOu5URgevkS+RHG5C2lYWam5rECNOQ98sm+BvsRgMOb7vhc5+YetWWaNwj6tWoJfmlnnpEv5Vd0k+o+XktpTr+v/MT2rvEt/BBSyJE9tozVYmqA58XMqFmLhwGFICWohRcfJZ8OUKSivr03Rlb5Fh/rojdCpGwb7ewLvDHFQUhd5vSf0cFsxZ2NKhTBRBTzECjmFqmxXXskS9YCqLZLxlmP//LHxJInGT1iyPGLGcNbgGZdmaYE/fkRnJe96bVZZFKE5oegU0UsVgzBgCCEpYAunwak+qLhbUL5nlqSfGKOE2XaRasvxIBIsfSImqYtFilcKfre6FzQNm7dRYBNPzpTdtG+gz+hn1mykQHsJhGxMhG7hoJC6CDY33lXeNUwbgfkX+mkzGuWvf8lfv/hCUr6yXjtZYj5P378AQVzNJfsRAAA="
+   },
+   "Metadata": {
+    "aws:cdk:path": "ThreeTierWebAppStack/CDKMetadata/Default"
+   },
+   "Condition": "CDKMetadataAvailable"
+  }
+ },
+ "Outputs": {
+  "WebServiceLoadBalancerDNSE01F32A9": {
+   "Value": {
+    "Fn::GetAtt": [
+     "WebServiceLB9CAD0C10",
+     "DNSName"
+    ]
+   }
+  },
+  "WebServiceServiceURL970B691A": {
+   "Value": {
+    "Fn::Join": [
+     "",
+     [
+      "http://",
+      {
+       "Fn::GetAtt": [
+        "WebServiceLB9CAD0C10",
+        "DNSName"
+       ]
+      }
+     ]
+    ]
+   }
+  },
+  "LoadBalancerUrl": {
+   "Value": {
+    "Fn::GetAtt": [
+     "WebServiceLB9CAD0C10",
+     "DNSName"
+    ]
+   }
+  },
+  "DbEndpoint": {
+   "Value": {
+    "Fn::GetAtt": [
+     "DatabaseB269D8BB",
+     "Endpoint.Address"
+    ]
+   }
+  }
+ },
+ "Conditions": {
+  "CDKMetadataAvailable": {
+   "Fn::Or": [
+    {
+     "Fn::Or": [
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "af-south-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "ap-east-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "ap-northeast-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "ap-northeast-2"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "ap-northeast-3"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "ap-south-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "ap-south-2"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "ap-southeast-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "ap-southeast-2"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "ap-southeast-3"
+       ]
+      }
+     ]
+    },
+    {
+     "Fn::Or": [
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "ap-southeast-4"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "ca-central-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "ca-west-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "cn-north-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "cn-northwest-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "eu-central-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "eu-central-2"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "eu-north-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "eu-south-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "eu-south-2"
+       ]
+      }
+     ]
+    },
+    {
+     "Fn::Or": [
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "eu-west-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "eu-west-2"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "eu-west-3"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "il-central-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "me-central-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "me-south-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "sa-east-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "us-east-1"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "us-east-2"
+       ]
+      },
+      {
+       "Fn::Equals": [
+        {
+         "Ref": "AWS::Region"
+        },
+        "us-west-1"
+       ]
+      }
+     ]
+    },
+    {
+     "Fn::Equals": [
+      {
+       "Ref": "AWS::Region"
+      },
+      "us-west-2"
+     ]
+    }
+   ]
+  }
+ },
+ "Parameters": {
+  "BootstrapVersion": {
+   "Type": "AWS::SSM::Parameter::Value<String>",
+   "Default": "/cdk-bootstrap/hnb659fds/version",
+   "Description": "Version of the CDK Bootstrap resources in this environment, automatically retrieved from SSM Parameter Store. [cdk:skip]"
+  }
+ },
+ "Rules": {
+  "CheckBootstrapVersion": {
+   "Assertions": [
+    {
+     "Assert": {
+      "Fn::Not": [
+       {
+        "Fn::Contains": [
+         [
+          "1",
+          "2",
+          "3",
+          "4",
+          "5"
+         ],
+         {
+          "Ref": "BootstrapVersion"
+         }
+        ]
+       }
+      ]
+     },
+     "AssertDescription": "CDK bootstrap stack version 6 required. Please run 'cdk bootstrap' with a recent version of the CDK CLI."
+    }
+   ]
+  }
+ }
+}

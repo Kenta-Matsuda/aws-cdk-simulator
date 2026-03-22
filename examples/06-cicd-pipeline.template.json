@@ -1,0 +1,180 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "CI/CD Pipeline - CodeCommit + CodeBuild + CodePipeline + ECS Deploy パターン (AWS Blog参考)",
+  "Resources": {
+    "VPC": {
+      "Type": "AWS::EC2::VPC",
+      "Properties": { "CidrBlock": "10.2.0.0/16", "EnableDnsSupport": true, "EnableDnsHostnames": true }
+    },
+    "PublicSubnet1": {
+      "Type": "AWS::EC2::Subnet",
+      "Properties": { "VpcId": { "Ref": "VPC" }, "CidrBlock": "10.2.0.0/24", "AvailabilityZone": "ap-northeast-1a", "MapPublicIpOnLaunch": true }
+    },
+    "PublicSubnet2": {
+      "Type": "AWS::EC2::Subnet",
+      "Properties": { "VpcId": { "Ref": "VPC" }, "CidrBlock": "10.2.1.0/24", "AvailabilityZone": "ap-northeast-1c", "MapPublicIpOnLaunch": true }
+    },
+    "PrivateSubnet1": {
+      "Type": "AWS::EC2::Subnet",
+      "Properties": { "VpcId": { "Ref": "VPC" }, "CidrBlock": "10.2.10.0/24", "AvailabilityZone": "ap-northeast-1a" }
+    },
+    "PrivateSubnet2": {
+      "Type": "AWS::EC2::Subnet",
+      "Properties": { "VpcId": { "Ref": "VPC" }, "CidrBlock": "10.2.11.0/24", "AvailabilityZone": "ap-northeast-1c" }
+    },
+    "CodeRepository": {
+      "Type": "AWS::CodeCommit::Repository",
+      "Properties": {
+        "RepositoryName": "my-app",
+        "RepositoryDescription": "Application source code"
+      }
+    },
+    "ECRRepository": {
+      "Type": "AWS::ECR::Repository",
+      "Properties": {
+        "RepositoryName": "my-app",
+        "ImageScanningConfiguration": { "ScanOnPush": true },
+        "LifecyclePolicy": { "LifecyclePolicyText": "{\"rules\":[{\"rulePriority\":1,\"selection\":{\"tagStatus\":\"untagged\",\"countType\":\"sinceImagePushed\",\"countUnit\":\"days\",\"countNumber\":14},\"action\":{\"type\":\"expire\"}}]}" }
+      }
+    },
+    "ArtifactBucket": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+        "BucketName": "cicd-artifacts-bucket",
+        "PublicAccessBlockConfiguration": { "BlockPublicAcls": true, "BlockPublicPolicy": true, "IgnorePublicAcls": true, "RestrictPublicBuckets": true },
+        "BucketEncryption": { "ServerSideEncryptionConfiguration": [{ "ServerSideEncryptionByDefault": { "SSEAlgorithm": "AES256" } }] },
+        "LifecycleConfiguration": { "Rules": [{ "Id": "Expire", "Status": "Enabled", "ExpirationInDays": 30 }] }
+      }
+    },
+    "CodeBuildRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": { "Version": "2012-10-17", "Statement": [{ "Effect": "Allow", "Principal": { "Service": "codebuild.amazonaws.com" }, "Action": "sts:AssumeRole" }] },
+        "ManagedPolicyArns": ["arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryPowerUser"],
+        "Policies": [{
+          "PolicyName": "BuildAccess",
+          "PolicyDocument": { "Version": "2012-10-17", "Statement": [
+            { "Effect": "Allow", "Action": ["s3:GetObject","s3:PutObject"], "Resource": { "Fn::Sub": "${ArtifactBucket.Arn}/*" } },
+            { "Effect": "Allow", "Action": ["logs:CreateLogGroup","logs:CreateLogStream","logs:PutLogEvents"], "Resource": "*" }
+          ]}
+        }]
+      }
+    },
+    "CodePipelineRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": { "Version": "2012-10-17", "Statement": [{ "Effect": "Allow", "Principal": { "Service": "codepipeline.amazonaws.com" }, "Action": "sts:AssumeRole" }] },
+        "Policies": [{
+          "PolicyName": "PipelineAccess",
+          "PolicyDocument": { "Version": "2012-10-17", "Statement": [
+            { "Effect": "Allow", "Action": ["codecommit:GetBranch","codecommit:GetCommit","codecommit:GetRepository","codecommit:UploadArchive","codecommit:GetUploadArchiveStatus","codecommit:CancelUploadArchive"], "Resource": { "Fn::GetAtt": ["CodeRepository", "Arn"] } },
+            { "Effect": "Allow", "Action": ["codebuild:StartBuild","codebuild:BatchGetBuilds"], "Resource": { "Fn::GetAtt": ["BuildProject", "Arn"] } },
+            { "Effect": "Allow", "Action": ["s3:*"], "Resource": [{ "Fn::GetAtt": ["ArtifactBucket", "Arn"] }, { "Fn::Sub": "${ArtifactBucket.Arn}/*" }] },
+            { "Effect": "Allow", "Action": ["ecs:*","iam:PassRole"], "Resource": "*" }
+          ]}
+        }]
+      }
+    },
+    "BuildProject": {
+      "Type": "AWS::CodeBuild::Project",
+      "Properties": {
+        "Name": "my-app-build",
+        "ServiceRole": { "Fn::GetAtt": ["CodeBuildRole", "Arn"] },
+        "Source": { "Type": "CODEPIPELINE" },
+        "Artifacts": { "Type": "CODEPIPELINE" },
+        "Environment": {
+          "Type": "LINUX_CONTAINER",
+          "ComputeType": "BUILD_GENERAL1_MEDIUM",
+          "Image": "aws/codebuild/amazonlinux2-x86_64-standard:5.0",
+          "PrivilegedMode": true,
+          "EnvironmentVariables": [
+            { "Name": "ECR_REPO", "Value": { "Fn::GetAtt": ["ECRRepository", "RepositoryUri"] } }
+          ]
+        }
+      }
+    },
+    "ECSCluster": {
+      "Type": "AWS::ECS::Cluster",
+      "Properties": { "ClusterName": "app-cluster" }
+    },
+    "ECSTaskRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": { "Version": "2012-10-17", "Statement": [{ "Effect": "Allow", "Principal": { "Service": "ecs-tasks.amazonaws.com" }, "Action": "sts:AssumeRole" }] },
+        "ManagedPolicyArns": ["arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"]
+      }
+    },
+    "TaskDefinition": {
+      "Type": "AWS::ECS::TaskDefinition",
+      "Properties": {
+        "Family": "my-app",
+        "Cpu": "512",
+        "Memory": "1024",
+        "NetworkMode": "awsvpc",
+        "RequiresCompatibilities": ["FARGATE"],
+        "ExecutionRoleArn": { "Fn::GetAtt": ["ECSTaskRole", "Arn"] },
+        "ContainerDefinitions": [{
+          "Name": "app",
+          "Image": { "Fn::Sub": "${ECRRepository.RepositoryUri}:latest" },
+          "PortMappings": [{ "ContainerPort": 8080 }],
+          "LogConfiguration": { "LogDriver": "awslogs", "Options": { "awslogs-group": { "Ref": "AppLogGroup" }, "awslogs-region": { "Ref": "AWS::Region" }, "awslogs-stream-prefix": "app" } }
+        }]
+      }
+    },
+    "AppLogGroup": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": { "LogGroupName": "/ecs/my-app", "RetentionInDays": 14 }
+    },
+    "ALBSecurityGroup": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": { "GroupDescription": "ALB SG", "VpcId": { "Ref": "VPC" }, "SecurityGroupIngress": [{ "IpProtocol": "tcp", "FromPort": 80, "ToPort": 80, "CidrIp": "0.0.0.0/0" }] }
+    },
+    "AppSecurityGroup": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": { "GroupDescription": "App SG", "VpcId": { "Ref": "VPC" }, "SecurityGroupIngress": [{ "IpProtocol": "tcp", "FromPort": 8080, "ToPort": 8080, "SourceSecurityGroupId": { "Ref": "ALBSecurityGroup" } }] }
+    },
+    "ALB": {
+      "Type": "AWS::ElasticLoadBalancingV2::LoadBalancer",
+      "Properties": { "Scheme": "internet-facing", "Subnets": [{ "Ref": "PublicSubnet1" }, { "Ref": "PublicSubnet2" }], "SecurityGroups": [{ "Ref": "ALBSecurityGroup" }] }
+    },
+    "TargetGroup": {
+      "Type": "AWS::ElasticLoadBalancingV2::TargetGroup",
+      "Properties": { "VpcId": { "Ref": "VPC" }, "Port": 8080, "Protocol": "HTTP", "TargetType": "ip", "HealthCheckPath": "/health" }
+    },
+    "ALBListener": {
+      "Type": "AWS::ElasticLoadBalancingV2::Listener",
+      "Properties": { "LoadBalancerArn": { "Ref": "ALB" }, "Port": 80, "Protocol": "HTTP", "DefaultActions": [{ "Type": "forward", "TargetGroupArn": { "Ref": "TargetGroup" } }] }
+    },
+    "ECSService": {
+      "Type": "AWS::ECS::Service",
+      "DependsOn": ["ALBListener"],
+      "Properties": {
+        "Cluster": { "Ref": "ECSCluster" },
+        "ServiceName": "my-app-service",
+        "TaskDefinition": { "Ref": "TaskDefinition" },
+        "DesiredCount": 2,
+        "LaunchType": "FARGATE",
+        "NetworkConfiguration": { "AwsvpcConfiguration": { "Subnets": [{ "Ref": "PrivateSubnet1" }, { "Ref": "PrivateSubnet2" }], "SecurityGroups": [{ "Ref": "AppSecurityGroup" }] } },
+        "LoadBalancers": [{ "ContainerName": "app", "ContainerPort": 8080, "TargetGroupArn": { "Ref": "TargetGroup" } }],
+        "DeploymentConfiguration": { "MinimumHealthyPercent": 100, "MaximumPercent": 200 }
+      }
+    },
+    "Pipeline": {
+      "Type": "AWS::CodePipeline::Pipeline",
+      "Properties": {
+        "Name": "my-app-pipeline",
+        "RoleArn": { "Fn::GetAtt": ["CodePipelineRole", "Arn"] },
+        "ArtifactStore": { "Type": "S3", "Location": { "Ref": "ArtifactBucket" } },
+        "Stages": [
+          { "Name": "Source", "Actions": [{ "Name": "Source", "ActionTypeId": { "Category": "Source", "Owner": "AWS", "Provider": "CodeCommit", "Version": "1" }, "Configuration": { "RepositoryName": { "Fn::GetAtt": ["CodeRepository", "Name"] }, "BranchName": "main" }, "OutputArtifacts": [{ "Name": "SourceOutput" }] }] },
+          { "Name": "Build", "Actions": [{ "Name": "Build", "ActionTypeId": { "Category": "Build", "Owner": "AWS", "Provider": "CodeBuild", "Version": "1" }, "Configuration": { "ProjectName": { "Ref": "BuildProject" } }, "InputArtifacts": [{ "Name": "SourceOutput" }], "OutputArtifacts": [{ "Name": "BuildOutput" }] }] },
+          { "Name": "Deploy", "Actions": [{ "Name": "Deploy", "ActionTypeId": { "Category": "Deploy", "Owner": "AWS", "Provider": "ECS", "Version": "1" }, "Configuration": { "ClusterName": { "Ref": "ECSCluster" }, "ServiceName": "my-app-service" }, "InputArtifacts": [{ "Name": "BuildOutput" }] }] }
+        ]
+      }
+    },
+    "NotificationTopic": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": { "TopicName": "pipeline-notifications" }
+    }
+  }
+}

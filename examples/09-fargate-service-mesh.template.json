@@ -1,0 +1,187 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Container on Fargate with Service Mesh - ECS Fargate + App Mesh + Cloud Map + X-Ray パターン (AWS Blog参考)",
+  "Resources": {
+    "VPC": {
+      "Type": "AWS::EC2::VPC",
+      "Properties": { "CidrBlock": "10.4.0.0/16", "EnableDnsSupport": true, "EnableDnsHostnames": true }
+    },
+    "PublicSubnet1": {
+      "Type": "AWS::EC2::Subnet",
+      "Properties": { "VpcId": { "Ref": "VPC" }, "CidrBlock": "10.4.0.0/24", "AvailabilityZone": "ap-northeast-1a", "MapPublicIpOnLaunch": true }
+    },
+    "PublicSubnet2": {
+      "Type": "AWS::EC2::Subnet",
+      "Properties": { "VpcId": { "Ref": "VPC" }, "CidrBlock": "10.4.1.0/24", "AvailabilityZone": "ap-northeast-1c", "MapPublicIpOnLaunch": true }
+    },
+    "PrivateSubnet1": {
+      "Type": "AWS::EC2::Subnet",
+      "Properties": { "VpcId": { "Ref": "VPC" }, "CidrBlock": "10.4.10.0/24", "AvailabilityZone": "ap-northeast-1a" }
+    },
+    "PrivateSubnet2": {
+      "Type": "AWS::EC2::Subnet",
+      "Properties": { "VpcId": { "Ref": "VPC" }, "CidrBlock": "10.4.11.0/24", "AvailabilityZone": "ap-northeast-1c" }
+    },
+    "InternetGateway": {
+      "Type": "AWS::EC2::InternetGateway",
+      "Properties": {}
+    },
+    "VPCGatewayAttachment": {
+      "Type": "AWS::EC2::VPCGatewayAttachment",
+      "Properties": { "VpcId": { "Ref": "VPC" }, "InternetGatewayId": { "Ref": "InternetGateway" } }
+    },
+    "Mesh": {
+      "Type": "AWS::AppMesh::Mesh",
+      "Properties": { "MeshName": "microservices-mesh" }
+    },
+    "Namespace": {
+      "Type": "AWS::ServiceDiscovery::PrivateDnsNamespace",
+      "Properties": { "Name": "microservices.local", "Vpc": { "Ref": "VPC" } }
+    },
+    "ECSCluster": {
+      "Type": "AWS::ECS::Cluster",
+      "Properties": {
+        "ClusterName": "mesh-cluster",
+        "ClusterSettings": [{ "Name": "containerInsights", "Value": "enabled" }]
+      }
+    },
+    "TaskExecutionRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": { "Version": "2012-10-17", "Statement": [{ "Effect": "Allow", "Principal": { "Service": "ecs-tasks.amazonaws.com" }, "Action": "sts:AssumeRole" }] },
+        "ManagedPolicyArns": [
+          "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy",
+          "arn:aws:iam::aws:policy/AWSXRayDaemonWriteAccess",
+          "arn:aws:iam::aws:policy/AWSAppMeshEnvoyAccess"
+        ]
+      }
+    },
+    "TaskRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": { "Version": "2012-10-17", "Statement": [{ "Effect": "Allow", "Principal": { "Service": "ecs-tasks.amazonaws.com" }, "Action": "sts:AssumeRole" }] },
+        "ManagedPolicyArns": ["arn:aws:iam::aws:policy/AWSXRayDaemonWriteAccess", "arn:aws:iam::aws:policy/AWSAppMeshEnvoyAccess"]
+      }
+    },
+    "FrontendVirtualNode": {
+      "Type": "AWS::AppMesh::VirtualNode",
+      "Properties": {
+        "MeshName": { "Fn::GetAtt": ["Mesh", "MeshName"] },
+        "VirtualNodeName": "frontend-node",
+        "Spec": {
+          "Listeners": [{ "PortMapping": { "Port": 3000, "Protocol": "http" } }],
+          "Backends": [{ "VirtualService": { "VirtualServiceName": "backend.microservices.local" } }],
+          "ServiceDiscovery": { "AWSCloudMap": { "NamespaceName": "microservices.local", "ServiceName": "frontend" } }
+        }
+      }
+    },
+    "BackendVirtualNode": {
+      "Type": "AWS::AppMesh::VirtualNode",
+      "Properties": {
+        "MeshName": { "Fn::GetAtt": ["Mesh", "MeshName"] },
+        "VirtualNodeName": "backend-node",
+        "Spec": {
+          "Listeners": [{ "PortMapping": { "Port": 8080, "Protocol": "http" }, "HealthCheck": { "Protocol": "http", "Path": "/health", "HealthyThreshold": 2, "UnhealthyThreshold": 3, "TimeoutMillis": 5000, "IntervalMillis": 10000 } }],
+          "ServiceDiscovery": { "AWSCloudMap": { "NamespaceName": "microservices.local", "ServiceName": "backend" } }
+        }
+      }
+    },
+    "FrontendVirtualService": {
+      "Type": "AWS::AppMesh::VirtualService",
+      "Properties": {
+        "MeshName": { "Fn::GetAtt": ["Mesh", "MeshName"] },
+        "VirtualServiceName": "frontend.microservices.local",
+        "Spec": { "Provider": { "VirtualNode": { "VirtualNodeName": { "Fn::GetAtt": ["FrontendVirtualNode", "VirtualNodeName"] } } } }
+      }
+    },
+    "BackendVirtualService": {
+      "Type": "AWS::AppMesh::VirtualService",
+      "Properties": {
+        "MeshName": { "Fn::GetAtt": ["Mesh", "MeshName"] },
+        "VirtualServiceName": "backend.microservices.local",
+        "Spec": { "Provider": { "VirtualNode": { "VirtualNodeName": { "Fn::GetAtt": ["BackendVirtualNode", "VirtualNodeName"] } } } }
+      }
+    },
+    "FrontendServiceDiscovery": {
+      "Type": "AWS::ServiceDiscovery::Service",
+      "Properties": { "Name": "frontend", "NamespaceId": { "Ref": "Namespace" }, "DnsConfig": { "DnsRecords": [{ "Type": "A", "TTL": 10 }] } }
+    },
+    "BackendServiceDiscovery": {
+      "Type": "AWS::ServiceDiscovery::Service",
+      "Properties": { "Name": "backend", "NamespaceId": { "Ref": "Namespace" }, "DnsConfig": { "DnsRecords": [{ "Type": "A", "TTL": 10 }] } }
+    },
+    "FrontendTask": {
+      "Type": "AWS::ECS::TaskDefinition",
+      "Properties": {
+        "Family": "frontend-task",
+        "Cpu": "512",
+        "Memory": "1024",
+        "NetworkMode": "awsvpc",
+        "RequiresCompatibilities": ["FARGATE"],
+        "ExecutionRoleArn": { "Fn::GetAtt": ["TaskExecutionRole", "Arn"] },
+        "TaskRoleArn": { "Fn::GetAtt": ["TaskRole", "Arn"] },
+        "ProxyConfiguration": { "Type": "APPMESH", "ContainerName": "envoy", "ProxyConfigurationProperties": [{ "Name": "AppPorts", "Value": "3000" }, { "Name": "ProxyIngressPort", "Value": "15000" }, { "Name": "ProxyEgressPort", "Value": "15001" }] },
+        "ContainerDefinitions": [
+          { "Name": "frontend", "Image": "frontend:latest", "PortMappings": [{ "ContainerPort": 3000 }], "LogConfiguration": { "LogDriver": "awslogs", "Options": { "awslogs-group": { "Ref": "FrontendLogGroup" }, "awslogs-region": { "Ref": "AWS::Region" }, "awslogs-stream-prefix": "frontend" } } },
+          { "Name": "envoy", "Image": "public.ecr.aws/appmesh/aws-appmesh-envoy:v1.27.0.0-prod", "Essential": true },
+          { "Name": "xray-daemon", "Image": "amazon/aws-xray-daemon", "PortMappings": [{ "ContainerPort": 2000, "Protocol": "udp" }] }
+        ]
+      }
+    },
+    "BackendTask": {
+      "Type": "AWS::ECS::TaskDefinition",
+      "Properties": {
+        "Family": "backend-task",
+        "Cpu": "1024",
+        "Memory": "2048",
+        "NetworkMode": "awsvpc",
+        "RequiresCompatibilities": ["FARGATE"],
+        "ExecutionRoleArn": { "Fn::GetAtt": ["TaskExecutionRole", "Arn"] },
+        "TaskRoleArn": { "Fn::GetAtt": ["TaskRole", "Arn"] },
+        "ContainerDefinitions": [
+          { "Name": "backend", "Image": "backend:latest", "PortMappings": [{ "ContainerPort": 8080 }], "LogConfiguration": { "LogDriver": "awslogs", "Options": { "awslogs-group": { "Ref": "BackendLogGroup" }, "awslogs-region": { "Ref": "AWS::Region" }, "awslogs-stream-prefix": "backend" } } },
+          { "Name": "envoy", "Image": "public.ecr.aws/appmesh/aws-appmesh-envoy:v1.27.0.0-prod", "Essential": true },
+          { "Name": "xray-daemon", "Image": "amazon/aws-xray-daemon" }
+        ]
+      }
+    },
+    "FrontendSG": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": { "GroupDescription": "Frontend SG", "VpcId": { "Ref": "VPC" }, "SecurityGroupIngress": [{ "IpProtocol": "tcp", "FromPort": 3000, "ToPort": 3000, "CidrIp": "0.0.0.0/0" }] }
+    },
+    "BackendSG": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": { "GroupDescription": "Backend SG", "VpcId": { "Ref": "VPC" }, "SecurityGroupIngress": [{ "IpProtocol": "tcp", "FromPort": 8080, "ToPort": 8080, "SourceSecurityGroupId": { "Ref": "FrontendSG" } }] }
+    },
+    "FrontendService": {
+      "Type": "AWS::ECS::Service",
+      "Properties": {
+        "Cluster": { "Ref": "ECSCluster" },
+        "TaskDefinition": { "Ref": "FrontendTask" },
+        "DesiredCount": 2,
+        "LaunchType": "FARGATE",
+        "NetworkConfiguration": { "AwsvpcConfiguration": { "Subnets": [{ "Ref": "PublicSubnet1" }, { "Ref": "PublicSubnet2" }], "SecurityGroups": [{ "Ref": "FrontendSG" }], "AssignPublicIp": "ENABLED" } },
+        "ServiceRegistries": [{ "RegistryArn": { "Fn::GetAtt": ["FrontendServiceDiscovery", "Arn"] } }]
+      }
+    },
+    "BackendService": {
+      "Type": "AWS::ECS::Service",
+      "Properties": {
+        "Cluster": { "Ref": "ECSCluster" },
+        "TaskDefinition": { "Ref": "BackendTask" },
+        "DesiredCount": 3,
+        "LaunchType": "FARGATE",
+        "NetworkConfiguration": { "AwsvpcConfiguration": { "Subnets": [{ "Ref": "PrivateSubnet1" }, { "Ref": "PrivateSubnet2" }], "SecurityGroups": [{ "Ref": "BackendSG" }] } },
+        "ServiceRegistries": [{ "RegistryArn": { "Fn::GetAtt": ["BackendServiceDiscovery", "Arn"] } }]
+      }
+    },
+    "FrontendLogGroup": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": { "LogGroupName": "/ecs/frontend", "RetentionInDays": 14 }
+    },
+    "BackendLogGroup": {
+      "Type": "AWS::Logs::LogGroup",
+      "Properties": { "LogGroupName": "/ecs/backend", "RetentionInDays": 14 }
+    }
+  }
+}

@@ -1,0 +1,27 @@
+# CDK asset staging directory
+.cdk.staging/
+cdk.out/
+
+# dependencies
+node_modules
+*.lock
+
+# misc
+*.log
+.DS_Store
+dist/
+build/
+
+# IDEs
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+
+# OS
+Thumbs.db
+
+# icon files
+icons

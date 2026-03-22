@@ -1,0 +1,79 @@
+// ── Nodes ──
+const nodeEls={};
+Object.entries(LO.pos).forEach(([id,pos])=>{
+  if(pos.hidden)return;
+  const n=NODES.find(x=>x.id===id);if(!n)return;
+  const c=getColor(n.service);
+  const g=document.createElementNS(NS,'g');
+  g.setAttribute('data-id',id);
+  g.setAttribute('transform','translate('+(pos.x-IW/2)+','+(pos.y-IH/2)+')');
+  g.style.cursor='pointer';
+  const bg=document.createElementNS(NS,'rect');
+  bg.setAttribute('x','0');bg.setAttribute('y','0');bg.setAttribute('width',String(IW));bg.setAttribute('height',String(IH));bg.setAttribute('rx','8');
+  bg.setAttribute('fill','#1c2128');bg.setAttribute('filter','url(#shd)');bg.setAttribute('opacity','0.95');g.appendChild(bg);
+  const bar=document.createElementNS(NS,'rect');
+  bar.setAttribute('x','0');bar.setAttribute('y','0');bar.setAttribute('width','4');bar.setAttribute('height',String(IH));bar.setAttribute('rx','2');
+  bar.setAttribute('fill',c);g.appendChild(bar);
+  const iurl=iconUrlOf(n);
+  if(iurl){
+    const img=document.createElementNS(NS,'image');
+    img.setAttribute('href',iurl);img.setAttribute('x','8');img.setAttribute('y','4');img.setAttribute('width',String(IW-16));img.setAttribute('height',String(IH-16));
+    img.setAttribute('preserveAspectRatio','xMidYMid meet');g.appendChild(img);
+  }else{
+    const ft=document.createElementNS(NS,'text');ft.setAttribute('x',String(IW/2));ft.setAttribute('y',String(IH/2+4));ft.setAttribute('text-anchor','middle');ft.setAttribute('fill',c);ft.setAttribute('font-size','10');ft.setAttribute('font-weight','bold');ft.textContent=n.service;g.appendChild(ft);
+  }
+  const nm=document.createElementNS(NS,'text');
+  nm.setAttribute('x',String(IW/2));nm.setAttribute('y',String(IH+13));nm.setAttribute('text-anchor','middle');nm.setAttribute('fill','#e6edf3');nm.setAttribute('font-size','10');nm.setAttribute('font-weight','600');
+  const svcLbl=n.service;nm.textContent=svcLbl.length>16?svcLbl.substring(0,14)+'\u2026':svcLbl;g.appendChild(nm);
+  const tl=document.createElementNS(NS,'text');
+  tl.setAttribute('x',String(IW/2));tl.setAttribute('y',String(IH+24));tl.setAttribute('text-anchor','middle');tl.setAttribute('fill','#8b949e');tl.setAttribute('font-size','8');
+  const rid=n.id;tl.textContent=rid.length>18?rid.substring(0,16)+'\u2026':rid;g.appendChild(tl);
+  svg.appendChild(g);
+  nodeEls[id]={g,bg,bd:bg};
+  g.addEventListener('click',ev=>{ev.stopPropagation();selectNode(id);});
+});
+
+// ═══════════ INTERACTION ═══════════
+let sel=null,panX=0,panY=0,zoom=1,isPan=false,lm={x:0,y:0};
+function applyTx(){svg.style.transform='translate('+panX+'px,'+panY+'px) scale('+zoom+')';svg.style.transformOrigin='0 0';}
+function hlEdges(id,on){edgeEls.forEach(p=>{if(p.dataset.source===id||p.dataset.target===id){p.setAttribute('opacity',on?'1':'0.35');p.setAttribute('stroke-width',on?'3':(p.getAttribute('stroke')==='#ef4444'?'1.8':'1.2'));}});}
+function desel(){
+  if(sel&&nodeEls[sel]){nodeEls[sel].bd.setAttribute('stroke-width','0');nodeEls[sel].bd.setAttribute('stroke','#fff');hlEdges(sel,false);}
+  sel=null;
+  Object.values(nodeEls).forEach(ne=>{ne.bg.setAttribute('opacity','0.95');});
+  document.getElementById('dp').classList.remove('vis');
+  sidebarBuild(document.getElementById('searchBox').value.toLowerCase());
+}
+function selectNode(id){
+  if(sel&&nodeEls[sel]){nodeEls[sel].bd.setAttribute('stroke-width','0');nodeEls[sel].bd.setAttribute('stroke','#fff');hlEdges(sel,false);}
+  sel=id;const ne=nodeEls[id];if(!ne)return;
+  ne.bd.setAttribute('stroke-width','3');ne.bd.setAttribute('stroke','#ff9900');hlEdges(id,true);
+  Object.entries(nodeEls).forEach(([nid,nel])=>{
+    const con=EDGES.some(e=>(e.source===id&&e.target===nid)||(e.target===id&&e.source===nid));
+    nel.bg.setAttribute('opacity',(nid===id||con)?'0.95':'0.25');
+  });
+  sidebarBuild(document.getElementById('searchBox').value.toLowerCase());
+  const n=NODES.find(x=>x.id===id);if(!n)return;
+  document.getElementById('dp').classList.add('vis');document.getElementById('dpT').textContent=n.service+': '+n.resourceType;
+  let h='<tr><td class="lb">Logical ID</td><td class="vl">'+esc(n.id)+'</td></tr><tr><td class="lb">'+I18N.type+'</td><td class="vl">'+esc(n.type)+'</td></tr><tr><td class="lb">'+I18N.service+'</td><td class="vl">'+esc(n.service)+'</td></tr><tr><td class="lb">'+I18N.resource+'</td><td class="vl">'+esc(n.resourceType)+'</td></tr><tr><td class="lb">'+I18N.deletionPolicy+'</td><td class="vl">'+esc(n.deletionPolicy)+'</td></tr>';
+  const depOn=EDGES.filter(x=>x.source===id),depBy=EDGES.filter(x=>x.target===id);
+  if(depOn.length)h+='<tr><td class="lb">'+I18N.dependsOn+'</td><td class="vl">'+depOn.map(d=>esc(d.target)).join(', ')+'</td></tr>';
+  if(depBy.length)h+='<tr><td class="lb">'+I18N.dependedBy+'</td><td class="vl">'+depBy.map(d=>esc(d.source)).join(', ')+'</td></tr>';
+  const nw=WARNS.filter(w=>w.resourceId===id);
+  if(nw.length)h+='<tr><td class="lb" style="color:#ef4444">'+I18N.warning+'</td><td class="vl" style="color:#ef4444">'+nw.map(w=>esc(w.message)).join('<br>')+'</td></tr>';
+  // Security Groups associated with this resource
+  const allEdges=[...EDGES.filter(x=>x.source===id),...EDGES.filter(x=>x.target===id)];
+  const sgNodes=allEdges.map(e=>e.source===id?e.target:e.source).filter(nid=>{const nn=NODES.find(x=>x.id===nid);return nn&&nn.service==='EC2'&&nn.resourceType==='SecurityGroup';});
+  if(sgNodes.length){
+    const sgInfo=sgNodes.map(sid=>{const sn=NODES.find(x=>x.id===sid);return sn?esc(sn.id)+(sn.properties&&sn.properties.GroupDescription?' ('+esc(String(sn.properties.GroupDescription))+')':''):'';}).join('<br>');
+    h+='<tr><td class="lb" style="color:#DD344C">'+I18N.securityGroups+'</td><td class="vl">'+sgInfo+'</td></tr>';
+  }
+  // IAM Roles associated with this resource
+  const iamNodes=allEdges.map(e=>e.source===id?e.target:e.source).filter(nid=>{const nn=NODES.find(x=>x.id===nid);return nn&&nn.service==='IAM';});
+  if(iamNodes.length){
+    const iamInfo=iamNodes.map(rid=>{const rn=NODES.find(x=>x.id===rid);return rn?esc(rn.id)+' ('+esc(rn.resourceType)+')':'';}).join('<br>');
+    h+='<tr><td class="lb" style="color:#DD344C">'+I18N.iamRoles+'</td><td class="vl">'+iamInfo+'</td></tr>';
+  }
+  document.getElementById('dpTb').innerHTML=h;
+  document.getElementById('dpP').textContent=JSON.stringify(n.properties,null,2);
+}

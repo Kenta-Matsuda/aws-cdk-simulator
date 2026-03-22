@@ -1,0 +1,180 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Event-driven Architecture - EventBridge + SQS + Lambda + Step Functions + SNS パターン (AWS Blog参考)",
+  "Resources": {
+    "OrderEventBus": {
+      "Type": "AWS::Events::EventBus",
+      "Properties": { "Name": "order-events" }
+    },
+    "OrderCreatedRule": {
+      "Type": "AWS::Events::Rule",
+      "Properties": {
+        "Name": "order-created",
+        "EventBusName": { "Ref": "OrderEventBus" },
+        "EventPattern": { "source": ["com.shop.orders"], "detail-type": ["OrderCreated"] },
+        "Targets": [
+          { "Id": "ProcessOrder", "Arn": { "Ref": "OrderQueue" } },
+          { "Id": "NotifyOrder", "Arn": { "Ref": "OrderNotificationTopic" } },
+          { "Id": "StartWorkflow", "Arn": { "Ref": "OrderWorkflow" }, "RoleArn": { "Fn::GetAtt": ["EventBridgeRole", "Arn"] } }
+        ]
+      }
+    },
+    "PaymentCompletedRule": {
+      "Type": "AWS::Events::Rule",
+      "Properties": {
+        "Name": "payment-completed",
+        "EventBusName": { "Ref": "OrderEventBus" },
+        "EventPattern": { "source": ["com.shop.payments"], "detail-type": ["PaymentCompleted"] },
+        "Targets": [{ "Id": "FulfillOrder", "Arn": { "Fn::GetAtt": ["FulfillOrderFunction", "Arn"] } }]
+      }
+    },
+    "EventBridgeRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": { "Version": "2012-10-17", "Statement": [{ "Effect": "Allow", "Principal": { "Service": "events.amazonaws.com" }, "Action": "sts:AssumeRole" }] },
+        "Policies": [{
+          "PolicyName": "StartExecution",
+          "PolicyDocument": { "Version": "2012-10-17", "Statement": [{ "Effect": "Allow", "Action": "states:StartExecution", "Resource": { "Ref": "OrderWorkflow" } }] }
+        }]
+      }
+    },
+    "OrderQueue": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": {
+        "QueueName": "order-processing",
+        "VisibilityTimeout": 300,
+        "MessageRetentionPeriod": 1209600,
+        "RedrivePolicy": { "deadLetterTargetArn": { "Fn::GetAtt": ["OrderDLQ", "Arn"] }, "maxReceiveCount": 3 },
+        "SqsManagedSseEnabled": true
+      }
+    },
+    "OrderDLQ": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": { "QueueName": "order-processing-dlq", "MessageRetentionPeriod": 1209600, "SqsManagedSseEnabled": true }
+    },
+    "InventoryQueue": {
+      "Type": "AWS::SQS::Queue",
+      "Properties": { "QueueName": "inventory-updates", "VisibilityTimeout": 120, "SqsManagedSseEnabled": true }
+    },
+    "OrderNotificationTopic": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": { "TopicName": "order-notifications" }
+    },
+    "AdminSubscription": {
+      "Type": "AWS::SNS::Subscription",
+      "Properties": { "TopicArn": { "Ref": "OrderNotificationTopic" }, "Protocol": "email", "Endpoint": "admin@example.com" }
+    },
+    "LambdaRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": { "Version": "2012-10-17", "Statement": [{ "Effect": "Allow", "Principal": { "Service": "lambda.amazonaws.com" }, "Action": "sts:AssumeRole" }] },
+        "ManagedPolicyArns": ["arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"],
+        "Policies": [{
+          "PolicyName": "Access",
+          "PolicyDocument": { "Version": "2012-10-17", "Statement": [
+            { "Effect": "Allow", "Action": ["sqs:ReceiveMessage","sqs:DeleteMessage","sqs:GetQueueAttributes"], "Resource": [{ "Fn::GetAtt": ["OrderQueue", "Arn"] }, { "Fn::GetAtt": ["InventoryQueue", "Arn"] }] },
+            { "Effect": "Allow", "Action": ["dynamodb:PutItem","dynamodb:UpdateItem","dynamodb:GetItem","dynamodb:Query"], "Resource": [{ "Fn::GetAtt": ["OrderTable", "Arn"] }, { "Fn::GetAtt": ["InventoryTable", "Arn"] }] },
+            { "Effect": "Allow", "Action": ["events:PutEvents"], "Resource": { "Fn::GetAtt": ["OrderEventBus", "Arn"] } },
+            { "Effect": "Allow", "Action": ["sns:Publish"], "Resource": { "Ref": "OrderNotificationTopic" } }
+          ]}
+        }]
+      }
+    },
+    "ProcessOrderFunction": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "FunctionName": "process-order",
+        "Runtime": "nodejs20.x",
+        "Handler": "index.handler",
+        "MemorySize": 256,
+        "Timeout": 60,
+        "Role": { "Fn::GetAtt": ["LambdaRole", "Arn"] },
+        "Environment": { "Variables": { "ORDER_TABLE": { "Ref": "OrderTable" }, "EVENT_BUS": { "Ref": "OrderEventBus" } } },
+        "Code": { "ZipFile": "exports.handler = async (event) => { console.log(event); };" }
+      }
+    },
+    "ValidatePaymentFunction": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "FunctionName": "validate-payment",
+        "Runtime": "nodejs20.x",
+        "Handler": "index.handler",
+        "MemorySize": 256,
+        "Timeout": 30,
+        "Role": { "Fn::GetAtt": ["LambdaRole", "Arn"] },
+        "Code": { "ZipFile": "exports.handler = async (event) => { return { status: 'approved' }; };" }
+      }
+    },
+    "FulfillOrderFunction": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "FunctionName": "fulfill-order",
+        "Runtime": "nodejs20.x",
+        "Handler": "index.handler",
+        "MemorySize": 256,
+        "Timeout": 60,
+        "Role": { "Fn::GetAtt": ["LambdaRole", "Arn"] },
+        "Environment": { "Variables": { "INVENTORY_TABLE": { "Ref": "InventoryTable" }, "NOTIFICATION_TOPIC": { "Ref": "OrderNotificationTopic" } } },
+        "Code": { "ZipFile": "exports.handler = async (event) => { console.log(event); };" }
+      }
+    },
+    "UpdateInventoryFunction": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "FunctionName": "update-inventory",
+        "Runtime": "nodejs20.x",
+        "Handler": "index.handler",
+        "MemorySize": 256,
+        "Timeout": 30,
+        "Role": { "Fn::GetAtt": ["LambdaRole", "Arn"] },
+        "Environment": { "Variables": { "INVENTORY_TABLE": { "Ref": "InventoryTable" } } },
+        "Code": { "ZipFile": "exports.handler = async (event) => { console.log(event); };" }
+      }
+    },
+    "OrderQueueMapping": {
+      "Type": "AWS::Lambda::EventSourceMapping",
+      "Properties": { "FunctionName": { "Ref": "ProcessOrderFunction" }, "EventSourceArn": { "Fn::GetAtt": ["OrderQueue", "Arn"] }, "BatchSize": 10 }
+    },
+    "StepFunctionsRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": { "Version": "2012-10-17", "Statement": [{ "Effect": "Allow", "Principal": { "Service": "states.amazonaws.com" }, "Action": "sts:AssumeRole" }] },
+        "Policies": [{
+          "PolicyName": "InvokeLambda",
+          "PolicyDocument": { "Version": "2012-10-17", "Statement": [{ "Effect": "Allow", "Action": "lambda:InvokeFunction", "Resource": "*" }] }
+        }]
+      }
+    },
+    "OrderWorkflow": {
+      "Type": "AWS::StepFunctions::StateMachine",
+      "Properties": {
+        "StateMachineName": "order-processing-workflow",
+        "RoleArn": { "Fn::GetAtt": ["StepFunctionsRole", "Arn"] },
+        "DefinitionString": "{\"StartAt\":\"ProcessOrder\",\"States\":{\"ProcessOrder\":{\"Type\":\"Task\",\"Resource\":\"arn:aws:lambda:::function:process-order\",\"Next\":\"ValidatePayment\"},\"ValidatePayment\":{\"Type\":\"Task\",\"Resource\":\"arn:aws:lambda:::function:validate-payment\",\"Next\":\"PaymentChoice\"},\"PaymentChoice\":{\"Type\":\"Choice\",\"Choices\":[{\"Variable\":\"$.status\",\"StringEquals\":\"approved\",\"Next\":\"FulfillOrder\"}],\"Default\":\"PaymentFailed\"},\"FulfillOrder\":{\"Type\":\"Task\",\"Resource\":\"arn:aws:lambda:::function:fulfill-order\",\"Next\":\"UpdateInventory\"},\"UpdateInventory\":{\"Type\":\"Task\",\"Resource\":\"arn:aws:lambda:::function:update-inventory\",\"End\":true},\"PaymentFailed\":{\"Type\":\"Fail\"}}}"
+      }
+    },
+    "OrderTable": {
+      "Type": "AWS::DynamoDB::Table",
+      "DeletionPolicy": "Retain",
+      "Properties": {
+        "TableName": "Orders",
+        "BillingMode": "PAY_PER_REQUEST",
+        "AttributeDefinitions": [{ "AttributeName": "orderId", "AttributeType": "S" }],
+        "KeySchema": [{ "AttributeName": "orderId", "KeyType": "HASH" }],
+        "SSESpecification": { "SSEEnabled": true },
+        "PointInTimeRecoverySpecification": { "PointInTimeRecoveryEnabled": true }
+      }
+    },
+    "InventoryTable": {
+      "Type": "AWS::DynamoDB::Table",
+      "DeletionPolicy": "Retain",
+      "Properties": {
+        "TableName": "Inventory",
+        "BillingMode": "PAY_PER_REQUEST",
+        "AttributeDefinitions": [{ "AttributeName": "productId", "AttributeType": "S" }],
+        "KeySchema": [{ "AttributeName": "productId", "KeyType": "HASH" }],
+        "SSESpecification": { "SSEEnabled": true }
+      }
+    }
+  }
+}

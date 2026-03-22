@@ -1,0 +1,161 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Real-time Streaming Analytics - Kinesis + Lambda + DynamoDB + S3 パターン (AWS Blog参考)",
+  "Resources": {
+    "InputStream": {
+      "Type": "AWS::Kinesis::Stream",
+      "Properties": {
+        "Name": "event-stream",
+        "ShardCount": 4,
+        "RetentionPeriodHours": 168,
+        "StreamEncryption": { "EncryptionType": "KMS", "KeyId": "alias/aws/kinesis" }
+      }
+    },
+    "EnrichedStream": {
+      "Type": "AWS::Kinesis::Stream",
+      "Properties": {
+        "Name": "enriched-event-stream",
+        "ShardCount": 2,
+        "StreamEncryption": { "EncryptionType": "KMS", "KeyId": "alias/aws/kinesis" }
+      }
+    },
+    "FirehoseDeliveryStream": {
+      "Type": "AWS::KinesisFirehose::DeliveryStream",
+      "Properties": {
+        "DeliveryStreamName": "event-archive",
+        "DeliveryStreamType": "KinesisStreamAsSource",
+        "KinesisStreamSourceConfiguration": {
+          "KinesisStreamARN": { "Fn::GetAtt": ["InputStream", "Arn"] },
+          "RoleARN": { "Fn::GetAtt": ["FirehoseRole", "Arn"] }
+        },
+        "S3DestinationConfiguration": {
+          "BucketARN": { "Fn::GetAtt": ["ArchiveBucket", "Arn"] },
+          "RoleARN": { "Fn::GetAtt": ["FirehoseRole", "Arn"] },
+          "BufferingHints": { "IntervalInSeconds": 300, "SizeInMBs": 64 },
+          "CompressionFormat": "GZIP",
+          "Prefix": "events/year=!{timestamp:yyyy}/month=!{timestamp:MM}/day=!{timestamp:dd}/"
+        }
+      }
+    },
+    "ArchiveBucket": {
+      "Type": "AWS::S3::Bucket",
+      "Properties": {
+        "BucketName": "streaming-event-archive",
+        "PublicAccessBlockConfiguration": { "BlockPublicAcls": true, "BlockPublicPolicy": true, "IgnorePublicAcls": true, "RestrictPublicBuckets": true },
+        "BucketEncryption": { "ServerSideEncryptionConfiguration": [{ "ServerSideEncryptionByDefault": { "SSEAlgorithm": "AES256" } }] },
+        "LifecycleConfiguration": { "Rules": [{ "Id": "Archive", "Status": "Enabled", "Transitions": [{ "Days": 30, "StorageClass": "INTELLIGENT_TIERING" }] }] }
+      }
+    },
+    "ProcessorRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": { "Version": "2012-10-17", "Statement": [{ "Effect": "Allow", "Principal": { "Service": "lambda.amazonaws.com" }, "Action": "sts:AssumeRole" }] },
+        "ManagedPolicyArns": ["arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"],
+        "Policies": [{
+          "PolicyName": "StreamAccess",
+          "PolicyDocument": { "Version": "2012-10-17", "Statement": [
+            { "Effect": "Allow", "Action": ["kinesis:GetRecords","kinesis:GetShardIterator","kinesis:DescribeStream","kinesis:ListShards","kinesis:SubscribeToShard"], "Resource": { "Fn::GetAtt": ["InputStream", "Arn"] } },
+            { "Effect": "Allow", "Action": ["kinesis:PutRecord","kinesis:PutRecords"], "Resource": { "Fn::GetAtt": ["EnrichedStream", "Arn"] } },
+            { "Effect": "Allow", "Action": ["dynamodb:PutItem","dynamodb:UpdateItem","dynamodb:GetItem"], "Resource": { "Fn::GetAtt": ["MetricsTable", "Arn"] } }
+          ]}
+        }]
+      }
+    },
+    "FirehoseRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": { "Version": "2012-10-17", "Statement": [{ "Effect": "Allow", "Principal": { "Service": "firehose.amazonaws.com" }, "Action": "sts:AssumeRole" }] },
+        "Policies": [{
+          "PolicyName": "FirehoseAccess",
+          "PolicyDocument": { "Version": "2012-10-17", "Statement": [
+            { "Effect": "Allow", "Action": ["kinesis:DescribeStream","kinesis:GetShardIterator","kinesis:GetRecords","kinesis:ListShards"], "Resource": { "Fn::GetAtt": ["InputStream", "Arn"] } },
+            { "Effect": "Allow", "Action": ["s3:PutObject","s3:PutObjectAcl","s3:GetBucketLocation"], "Resource": [{ "Fn::GetAtt": ["ArchiveBucket", "Arn"] }, { "Fn::Sub": "${ArchiveBucket.Arn}/*" }] }
+          ]}
+        }]
+      }
+    },
+    "StreamProcessorFunction": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "FunctionName": "stream-processor",
+        "Runtime": "nodejs20.x",
+        "Handler": "index.handler",
+        "MemorySize": 512,
+        "Timeout": 60,
+        "Role": { "Fn::GetAtt": ["ProcessorRole", "Arn"] },
+        "Environment": { "Variables": { "METRICS_TABLE": { "Ref": "MetricsTable" }, "ENRICHED_STREAM": { "Ref": "EnrichedStream" } } },
+        "Code": { "ZipFile": "exports.handler = async (event) => { console.log(event); };" }
+      }
+    },
+    "AnomalyDetectorFunction": {
+      "Type": "AWS::Lambda::Function",
+      "Properties": {
+        "FunctionName": "anomaly-detector",
+        "Runtime": "python3.12",
+        "Handler": "index.handler",
+        "MemorySize": 1024,
+        "Timeout": 120,
+        "Role": { "Fn::GetAtt": ["ProcessorRole", "Arn"] },
+        "Environment": { "Variables": { "ALERT_TOPIC": { "Ref": "AlertTopic" } } },
+        "Code": { "ZipFile": "def handler(event, context): pass" }
+      }
+    },
+    "EventSourceMapping": {
+      "Type": "AWS::Lambda::EventSourceMapping",
+      "Properties": {
+        "FunctionName": { "Ref": "StreamProcessorFunction" },
+        "EventSourceArn": { "Fn::GetAtt": ["InputStream", "Arn"] },
+        "StartingPosition": "LATEST",
+        "BatchSize": 100,
+        "MaximumBatchingWindowInSeconds": 5,
+        "ParallelizationFactor": 4,
+        "BisectBatchOnFunctionError": true,
+        "MaximumRetryAttempts": 3
+      }
+    },
+    "MetricsTable": {
+      "Type": "AWS::DynamoDB::Table",
+      "Properties": {
+        "TableName": "StreamMetrics",
+        "BillingMode": "PAY_PER_REQUEST",
+        "AttributeDefinitions": [{ "AttributeName": "metricId", "AttributeType": "S" }, { "AttributeName": "timestamp", "AttributeType": "N" }],
+        "KeySchema": [{ "AttributeName": "metricId", "KeyType": "HASH" }, { "AttributeName": "timestamp", "KeyType": "RANGE" }],
+        "TimeToLiveSpecification": { "AttributeName": "ttl", "Enabled": true },
+        "SSESpecification": { "SSEEnabled": true }
+      }
+    },
+    "AlertTopic": {
+      "Type": "AWS::SNS::Topic",
+      "Properties": { "TopicName": "streaming-alerts" }
+    },
+    "AlertSubscription": {
+      "Type": "AWS::SNS::Subscription",
+      "Properties": {
+        "TopicArn": { "Ref": "AlertTopic" },
+        "Protocol": "email",
+        "Endpoint": "ops@example.com"
+      }
+    },
+    "Dashboard": {
+      "Type": "AWS::CloudWatch::Dashboard",
+      "Properties": {
+        "DashboardName": "StreamingMetrics",
+        "DashboardBody": "{\"widgets\":[]}"
+      }
+    },
+    "StreamAlarm": {
+      "Type": "AWS::CloudWatch::Alarm",
+      "Properties": {
+        "AlarmName": "HighIteratorAge",
+        "MetricName": "GetRecords.IteratorAgeMilliseconds",
+        "Namespace": "AWS/Kinesis",
+        "Statistic": "Maximum",
+        "Period": 300,
+        "EvaluationPeriods": 2,
+        "Threshold": 60000,
+        "ComparisonOperator": "GreaterThanThreshold",
+        "AlarmActions": [{ "Ref": "AlertTopic" }]
+      }
+    }
+  }
+}

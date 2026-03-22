@@ -1,0 +1,165 @@
+{
+  "AWSTemplateFormatVersion": "2010-09-09",
+  "Description": "Microservices on EKS - Amazon EKS + ECR + ALB + RDS Aurora パターン (AWS Blog参考)",
+  "Resources": {
+    "VPC": {
+      "Type": "AWS::EC2::VPC",
+      "Properties": { "CidrBlock": "10.1.0.0/16", "EnableDnsSupport": true, "EnableDnsHostnames": true }
+    },
+    "PublicSubnet1": {
+      "Type": "AWS::EC2::Subnet",
+      "Properties": { "VpcId": { "Ref": "VPC" }, "CidrBlock": "10.1.0.0/24", "AvailabilityZone": "ap-northeast-1a", "MapPublicIpOnLaunch": true }
+    },
+    "PublicSubnet2": {
+      "Type": "AWS::EC2::Subnet",
+      "Properties": { "VpcId": { "Ref": "VPC" }, "CidrBlock": "10.1.1.0/24", "AvailabilityZone": "ap-northeast-1c", "MapPublicIpOnLaunch": true }
+    },
+    "PrivateSubnet1": {
+      "Type": "AWS::EC2::Subnet",
+      "Properties": { "VpcId": { "Ref": "VPC" }, "CidrBlock": "10.1.10.0/24", "AvailabilityZone": "ap-northeast-1a" }
+    },
+    "PrivateSubnet2": {
+      "Type": "AWS::EC2::Subnet",
+      "Properties": { "VpcId": { "Ref": "VPC" }, "CidrBlock": "10.1.11.0/24", "AvailabilityZone": "ap-northeast-1c" }
+    },
+    "InternetGateway": {
+      "Type": "AWS::EC2::InternetGateway",
+      "Properties": {}
+    },
+    "VPCGatewayAttachment": {
+      "Type": "AWS::EC2::VPCGatewayAttachment",
+      "Properties": { "VpcId": { "Ref": "VPC" }, "InternetGatewayId": { "Ref": "InternetGateway" } }
+    },
+    "EKSClusterRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": { "Version": "2012-10-17", "Statement": [{ "Effect": "Allow", "Principal": { "Service": "eks.amazonaws.com" }, "Action": "sts:AssumeRole" }] },
+        "ManagedPolicyArns": ["arn:aws:iam::aws:policy/AmazonEKSClusterPolicy"]
+      }
+    },
+    "EKSNodeRole": {
+      "Type": "AWS::IAM::Role",
+      "Properties": {
+        "AssumeRolePolicyDocument": { "Version": "2012-10-17", "Statement": [{ "Effect": "Allow", "Principal": { "Service": "ec2.amazonaws.com" }, "Action": "sts:AssumeRole" }] },
+        "ManagedPolicyArns": [
+          "arn:aws:iam::aws:policy/AmazonEKSWorkerNodePolicy",
+          "arn:aws:iam::aws:policy/AmazonEKS_CNI_Policy",
+          "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryReadOnly"
+        ]
+      }
+    },
+    "EKSClusterSG": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": { "GroupDescription": "EKS Cluster SG", "VpcId": { "Ref": "VPC" } }
+    },
+    "EKSCluster": {
+      "Type": "AWS::EKS::Cluster",
+      "Properties": {
+        "Name": "microservices-cluster",
+        "Version": "1.29",
+        "RoleArn": { "Fn::GetAtt": ["EKSClusterRole", "Arn"] },
+        "ResourcesVpcConfig": {
+          "SubnetIds": [{ "Ref": "PrivateSubnet1" }, { "Ref": "PrivateSubnet2" }],
+          "SecurityGroupIds": [{ "Ref": "EKSClusterSG" }],
+          "EndpointPrivateAccess": true,
+          "EndpointPublicAccess": true
+        }
+      }
+    },
+    "NodeGroup": {
+      "Type": "AWS::EKS::Nodegroup",
+      "Properties": {
+        "ClusterName": { "Ref": "EKSCluster" },
+        "NodeRole": { "Fn::GetAtt": ["EKSNodeRole", "Arn"] },
+        "Subnets": [{ "Ref": "PrivateSubnet1" }, { "Ref": "PrivateSubnet2" }],
+        "ScalingConfig": { "MinSize": 2, "MaxSize": 10, "DesiredSize": 3 },
+        "InstanceTypes": ["m6i.large"],
+        "AmiType": "AL2_x86_64"
+      }
+    },
+    "ECRRepoFrontend": {
+      "Type": "AWS::ECR::Repository",
+      "Properties": {
+        "RepositoryName": "frontend-service",
+        "ImageScanningConfiguration": { "ScanOnPush": true },
+        "EncryptionConfiguration": { "EncryptionType": "AES256" }
+      }
+    },
+    "ECRRepoBackend": {
+      "Type": "AWS::ECR::Repository",
+      "Properties": {
+        "RepositoryName": "backend-service",
+        "ImageScanningConfiguration": { "ScanOnPush": true },
+        "EncryptionConfiguration": { "EncryptionType": "AES256" }
+      }
+    },
+    "ALBSecurityGroup": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "ALB SG",
+        "VpcId": { "Ref": "VPC" },
+        "SecurityGroupIngress": [
+          { "IpProtocol": "tcp", "FromPort": 443, "ToPort": 443, "CidrIp": "0.0.0.0/0" }
+        ]
+      }
+    },
+    "ALB": {
+      "Type": "AWS::ElasticLoadBalancingV2::LoadBalancer",
+      "Properties": {
+        "Scheme": "internet-facing",
+        "Type": "application",
+        "Subnets": [{ "Ref": "PublicSubnet1" }, { "Ref": "PublicSubnet2" }],
+        "SecurityGroups": [{ "Ref": "ALBSecurityGroup" }]
+      }
+    },
+    "DBSubnetGroup": {
+      "Type": "AWS::RDS::DBSubnetGroup",
+      "Properties": {
+        "DBSubnetGroupDescription": "Aurora subnet group",
+        "SubnetIds": [{ "Ref": "PrivateSubnet1" }, { "Ref": "PrivateSubnet2" }]
+      }
+    },
+    "DBSecurityGroup": {
+      "Type": "AWS::EC2::SecurityGroup",
+      "Properties": {
+        "GroupDescription": "Aurora SG",
+        "VpcId": { "Ref": "VPC" },
+        "SecurityGroupIngress": [
+          { "IpProtocol": "tcp", "FromPort": 5432, "ToPort": 5432, "SourceSecurityGroupId": { "Ref": "EKSClusterSG" } }
+        ]
+      }
+    },
+    "AuroraCluster": {
+      "Type": "AWS::RDS::DBCluster",
+      "DeletionPolicy": "Snapshot",
+      "Properties": {
+        "Engine": "aurora-postgresql",
+        "EngineVersion": "15.4",
+        "MasterUsername": "admin",
+        "ManageMasterUserPassword": true,
+        "DBSubnetGroupName": { "Ref": "DBSubnetGroup" },
+        "VpcSecurityGroupIds": [{ "Ref": "DBSecurityGroup" }],
+        "StorageEncrypted": true,
+        "BackupRetentionPeriod": 7
+      }
+    },
+    "AuroraInstance1": {
+      "Type": "AWS::RDS::DBInstance",
+      "Properties": {
+        "Engine": "aurora-postgresql",
+        "DBClusterIdentifier": { "Ref": "AuroraCluster" },
+        "DBInstanceClass": "db.r6g.large",
+        "PubliclyAccessible": false
+      }
+    },
+    "AuroraInstance2": {
+      "Type": "AWS::RDS::DBInstance",
+      "Properties": {
+        "Engine": "aurora-postgresql",
+        "DBClusterIdentifier": { "Ref": "AuroraCluster" },
+        "DBInstanceClass": "db.r6g.large",
+        "PubliclyAccessible": false
+      }
+    }
+  }
+}
